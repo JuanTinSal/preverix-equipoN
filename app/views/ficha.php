@@ -1,119 +1,374 @@
-<?php
+﻿<?php
 /**
- * Pantalla: Ficha
- * Requisitos: R-09 (crear expediente), R-10 (único por organización)
- * El formulario crea o edita el expediente de la organización Las Bambas.
- * Si ya existe un expediente, bloquea la creación de un segundo (R-10).
+ * PREVERIX — views/ficha.php  (Día 3 · P1)
+ * Pantalla: Ficha del expediente
+ * Requisitos: R-09 (registro mínimo), R-10 (único por organización).
+ * Usa src/expediente.php para toda la lógica de negocio y validación.
+ * $pdo viene inyectado desde index.php → src/conexion.php.
  */
 
-require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../src/expediente.php';
 
-$mensaje = null;
-$tipo_mensaje = 'ok';
+// ── Estado inicial ────────────────────────────────────────────
+$resultado   = null;   // resultado de guardar_expediente()
+$errores     = [];
+$expediente  = obtener_expediente($pdo);    // null | array
+$org         = obtener_organizacion($pdo);  // null | array
 
-// Cargar organización base (semilla: id=1 Las Bambas)
-$stmt = $pdo->query('SELECT * FROM organizacion WHERE id = 1');
-$org  = $stmt->fetch();
-
-// Cargar expediente existente
-$stmt_exp = $pdo->prepare('SELECT * FROM expediente WHERE organizacion_id = ?');
-$stmt_exp->execute([1]);
-$expediente = $stmt_exp->fetch();
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $oferta      = trim($_POST['oferta']      ?? '');
-    $ruta        = trim($_POST['ruta']        ?? '');
-    $objetivo    = trim($_POST['objetivo']    ?? '');
-    $idiomas     = trim($_POST['idiomas']     ?? '');
-    $profundidad = trim($_POST['profundidad'] ?? '');
-
-    // Validar campos obligatorios (R-09)
-    if ($oferta === '' || $objetivo === '') {
-        $mensaje = 'Los campos Oferta y Objetivo son obligatorios.';
-        $tipo_mensaje = 'error';
-    } elseif ($expediente && empty($_POST['editar'])) {
-        // R-10: bloquear segundo expediente
-        $mensaje = 'Ya existe un expediente para esta organización. Solo se permite uno (R-10).';
-        $tipo_mensaje = 'error';
+// ── Procesar POST ─────────────────────────────────────────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST'
+    && isset($_POST['accion'])
+    && $_POST['accion'] === 'guardar_ficha')
+{
+    // Token CSRF básico (R-09: seguridad de formulario)
+    if (!isset($_POST['csrf_token'])
+        || !isset($_SESSION['csrf_token'])
+        || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))
+    {
+        // Token inválido: rechazar silenciosamente y regenerar
+        session_regenerate_id(true);
     } else {
-        if ($expediente) {
-            // Actualizar
-            $sql = 'UPDATE expediente SET oferta=?, ruta=?, objetivo=?, idiomas=?, profundidad=?
-                    WHERE organizacion_id=1';
-            $pdo->prepare($sql)->execute([$oferta, $ruta, $objetivo, $idiomas, $profundidad]);
-            $mensaje = 'Expediente actualizado correctamente.';
-        } else {
-            // Crear
-            $sql = 'INSERT INTO expediente (organizacion_id, oferta, ruta, objetivo, idiomas, profundidad, modo, formato)
-                    VALUES (1, ?, ?, ?, ?, ?, \'manual con asistencia IA\', \'PDF\')';
-            $pdo->prepare($sql)->execute([$oferta, $ruta, $objetivo, $idiomas, $profundidad]);
-            $mensaje = 'Expediente creado correctamente.';
-        }
-        // Recargar
-        $stmt_exp->execute([1]);
-        $expediente = $stmt_exp->fetch();
+        $resultado  = guardar_expediente($pdo, $_POST);
+        $errores    = $resultado['errores'];
+        $expediente = obtener_expediente($pdo);  // recargar tras guardar
     }
 }
+
+// ── Generar token CSRF ────────────────────────────────────────
+if (session_status() === PHP_SESSION_NONE) { session_start(); }
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$csrf = $_SESSION['csrf_token'];
+
+// ── Valores a mostrar en el formulario ────────────────────────
+// Prioridad: POST (si falla validación) > BD > defaults
+$f = [
+    'oferta'      => htmlspecialchars(trim($_POST['oferta']      ?? $expediente['oferta']      ?? 'Rejillas, plataformas y tuberías FRP/PRFV'), ENT_QUOTES),
+    'pais'        => htmlspecialchars(trim($_POST['pais']        ?? $expediente['pais']        ?? 'Perú'), ENT_QUOTES),
+    'ruta'        => htmlspecialchars(trim($_POST['ruta']        ?? $expediente['ruta']        ?? ''), ENT_QUOTES),
+    'objetivo'    => htmlspecialchars(trim($_POST['objetivo']    ?? $expediente['objetivo']    ?? ''), ENT_QUOTES),
+    'idiomas'     => htmlspecialchars(trim($_POST['idiomas']     ?? $expediente['idiomas']     ?? 'español, inglés'), ENT_QUOTES),
+    'profundidad' => trim($_POST['profundidad'] ?? $expediente['profundidad'] ?? 'estándar'),
+];
+
+$modo_actual    = $expediente['modo']    ?? 'desde cero';
+$formato_actual = $expediente['formato'] ?? 'PDF';
 ?>
 
-<h1>Ficha del cliente</h1>
+<!-- ── Encabezado de pantalla ─────────────────────────────── -->
+<div class="pantalla-header">
+  <span class="pantalla-header__icono" aria-hidden="true">📋</span>
+  <div>
+    <h1>Ficha del expediente</h1>
+    <p>Define el cliente, la oferta y el objetivo comercial de la investigación. <strong>R-09 · R-10</strong></p>
+  </div>
+</div>
 
+<!-- ── Alerta de resultado ────────────────────────────────── -->
+<?php if ($resultado !== null): ?>
+<div class="alerta alerta--<?= $resultado['ok'] ? 'ok' : 'error' ?>" role="alert" aria-live="polite">
+  <span class="alerta__icono"><?= $resultado['ok'] ? '✅' : '❌' ?></span>
+  <span><?= htmlspecialchars($resultado['mensaje']) ?></span>
+</div>
+<?php endif; ?>
+
+<!-- ── Tarjeta: información de la organización ─────────────── -->
 <?php if ($org): ?>
-<div class="tarjeta">
-    <strong>Organización:</strong> <?= htmlspecialchars($org['razon_social']) ?>
-    &nbsp;·&nbsp;
-    <em><?= htmlspecialchars($org['nombre_comercial']) ?></em>
-    &nbsp;·&nbsp;
-    Dominio oficial: <code><?= htmlspecialchars($org['dominio_oficial']) ?></code>
+<div class="card card--accent">
+  <div class="card__titulo">
+    <span aria-hidden="true">🏢</span> Cliente
+    <span class="badge badge--turquesa" style="margin-left:.5rem;">Confirmado por el cliente</span>
+  </div>
+  <div class="info-org">
+    <div class="info-org__item">
+      <span class="info-org__label">Razón social</span>
+      <span class="info-org__valor info-org__valor--turquesa">
+        <?= htmlspecialchars($org['razon_social']) ?>
+      </span>
+    </div>
+    <div class="info-org__item">
+      <span class="info-org__label">Nombre comercial</span>
+      <span class="info-org__valor"><?= htmlspecialchars($org['nombre_comercial'] ?? '—') ?></span>
+    </div>
+    <div class="info-org__item">
+      <span class="info-org__label">País</span>
+      <span class="info-org__valor"><?= htmlspecialchars($org['alias_es'] ?? '—') ?></span>
+    </div>
+    <div class="info-org__item">
+      <span class="info-org__label">Dominio oficial</span>
+      <span class="info-org__valor">
+        <a href="https://<?= htmlspecialchars($org['dominio_oficial'] ?? '') ?>"
+           target="_blank" rel="noopener noreferrer">
+          <?= htmlspecialchars($org['dominio_oficial'] ?? '—') ?>
+        </a>
+      </span>
+    </div>
+  </div>
+</div>
+<?php else: ?>
+<div class="alerta alerta--error" role="alert">
+  <span class="alerta__icono">❌</span>
+  <span>No se encontró la organización base. Ejecuta <code>database/seed.sql</code> primero.</span>
 </div>
 <?php endif; ?>
 
-<?php if ($mensaje): ?>
-<div class="alerta alerta-<?= $tipo_mensaje === 'error' ? 'error' : 'ok' ?>" role="alert">
-    <?= htmlspecialchars($mensaje) ?>
+<!-- ── Resumen del expediente (si ya existe) ──────────────── -->
+<?php if ($expediente && ($resultado === null || $resultado['ok'])): ?>
+<div class="card">
+  <div class="card__titulo">
+    <span aria-hidden="true">📄</span> Expediente activo
+    <span class="badge badge--ok" style="margin-left:.5rem;">Guardado</span>
+  </div>
+  <div class="resumen-exp">
+    <div class="resumen-exp__item">
+      <span class="resumen-exp__label">Oferta</span>
+      <span class="resumen-exp__valor resumen-exp__valor--destaque">
+        <?= htmlspecialchars($expediente['oferta']) ?>
+      </span>
+    </div>
+    <div class="resumen-exp__item">
+      <span class="resumen-exp__label">País</span>
+      <span class="resumen-exp__valor"><?= htmlspecialchars($expediente['pais'] ?? '—') ?></span>
+    </div>
+    <div class="resumen-exp__item">
+      <span class="resumen-exp__label">Ruta</span>
+      <span class="resumen-exp__valor">
+        <span class="badge badge--azul"><?= htmlspecialchars($expediente['ruta'] ?? '—') ?></span>
+      </span>
+    </div>
+    <div class="resumen-exp__item">
+      <span class="resumen-exp__label">Profundidad</span>
+      <span class="resumen-exp__valor"><?= htmlspecialchars($expediente['profundidad'] ?? '—') ?></span>
+    </div>
+    <div class="resumen-exp__item">
+      <span class="resumen-exp__label">Modo</span>
+      <span class="resumen-exp__valor"><?= htmlspecialchars($expediente['modo'] ?? '—') ?></span>
+    </div>
+    <div class="resumen-exp__item">
+      <span class="resumen-exp__label">Formato</span>
+      <span class="resumen-exp__valor"><?= htmlspecialchars($expediente['formato'] ?? '—') ?></span>
+    </div>
+    <div class="resumen-exp__item" style="grid-column: 1 / -1;">
+      <span class="resumen-exp__label">Objetivo</span>
+      <span class="resumen-exp__valor"><?= htmlspecialchars($expediente['objetivo'] ?? '—') ?></span>
+    </div>
+  </div>
 </div>
+<hr class="divider">
 <?php endif; ?>
 
-<form method="POST" action="?p=ficha" novalidate>
-    <?php if ($expediente): ?>
-        <input type="hidden" name="editar" value="1">
-    <?php endif; ?>
+<!-- ── Formulario principal ───────────────────────────────── -->
+<div class="card">
+  <div class="card__titulo">
+    <span aria-hidden="true"><?= $expediente ? '✏️' : '➕' ?></span>
+    <?= $expediente ? 'Editar ficha' : 'Crear ficha' ?>
+  </div>
 
-    <div class="form-grupo">
-        <label for="oferta">Oferta / producto <span aria-hidden="true">*</span></label>
-        <input type="text" id="oferta" name="oferta" required maxlength="200"
-               value="<?= htmlspecialchars($expediente['oferta'] ?? '') ?>">
-    </div>
+  <!-- Aviso R-10 -->
+  <?php if (!$expediente): ?>
+  <div class="alerta alerta--info" style="margin-bottom:1.25rem;" role="note">
+    <span class="alerta__icono">ℹ️</span>
+    <span>Solo se permite un expediente por organización (R-10). Los campos modo y formato son fijos por las decisiones del reto.</span>
+  </div>
+  <?php endif; ?>
 
-    <div class="form-grupo">
-        <label for="ruta">Ruta (ej. R01)</label>
-        <input type="text" id="ruta" name="ruta" maxlength="100"
-               value="<?= htmlspecialchars($expediente['ruta'] ?? 'R01') ?>">
-    </div>
+  <form id="form-ficha" method="POST" action="?p=ficha" novalidate>
+    <input type="hidden" name="accion"     value="guardar_ficha">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf) ?>">
 
-    <div class="form-grupo">
-        <label for="objetivo">Objetivo de la investigación <span aria-hidden="true">*</span></label>
-        <textarea id="objetivo" name="objetivo" rows="3" required><?= htmlspecialchars($expediente['objetivo'] ?? '') ?></textarea>
-    </div>
+    <div class="form-grid">
 
-    <div class="form-grupo">
+      <!-- CLIENTE (solo lectura — siempre Minera Las Bambas) -->
+      <div class="form-grupo">
+        <label for="campo-cliente">
+          Cliente <span class="req" aria-hidden="true">*</span>
+        </label>
+        <div class="campo-lock" id="campo-cliente" aria-readonly="true">
+          <span class="campo-lock__icono" aria-hidden="true">🔒</span>
+          <?= htmlspecialchars($org['razon_social'] ?? 'Minera Las Bambas S.A.') ?>
+        </div>
+        <span class="campo-hint">Fijo para este PMV (organización id=1)</span>
+      </div>
+
+      <!-- PAÍS -->
+      <div class="form-grupo">
+        <label for="pais">
+          País <span class="req" aria-hidden="true">*</span>
+        </label>
+        <input type="text" id="pais" name="pais"
+               value="<?= $f['pais'] ?>"
+               maxlength="100"
+               class="<?= isset($errores['pais']) ? 'input-error' : '' ?>"
+               aria-describedby="pais-error"
+               autocomplete="off">
+        <span id="pais-error" class="error-msg<?= isset($errores['pais']) ? ' visible' : '' ?>">
+          <?= htmlspecialchars($errores['pais'] ?? 'Escribe el país.') ?>
+        </span>
+      </div>
+
+      <!-- OFERTA -->
+      <div class="form-grupo form-col-full">
+        <label for="oferta">
+          Oferta / producto <span class="req" aria-hidden="true">*</span>
+        </label>
+        <input type="text" id="oferta" name="oferta"
+               value="<?= $f['oferta'] ?>"
+               maxlength="200"
+               placeholder="Ej. Rejillas, plataformas y tuberías FRP/PRFV"
+               class="<?= isset($errores['oferta']) ? 'input-error' : '' ?>"
+               aria-describedby="oferta-error">
+        <span id="oferta-error" class="error-msg<?= isset($errores['oferta']) ? ' visible' : '' ?>">
+          <?= htmlspecialchars($errores['oferta'] ?? 'La oferta es obligatoria.') ?>
+        </span>
+      </div>
+
+      <!-- OBJETIVO -->
+      <div class="form-grupo form-col-full">
+        <label for="objetivo">
+          Objetivo comercial <span class="req" aria-hidden="true">*</span>
+        </label>
+        <textarea id="objetivo" name="objetivo"
+                  rows="3"
+                  maxlength="1000"
+                  placeholder="Describe el objetivo de la investigación comercial…"
+                  class="<?= isset($errores['objetivo']) ? 'input-error' : '' ?>"
+                  aria-describedby="objetivo-error"><?= $f['objetivo'] ?></textarea>
+        <span id="objetivo-error" class="error-msg<?= isset($errores['objetivo']) ? ' visible' : '' ?>">
+          <?= htmlspecialchars($errores['objetivo'] ?? 'El objetivo es obligatorio.') ?>
+        </span>
+      </div>
+
+      <!-- RUTA (chips R00 / R01) -->
+      <div class="form-grupo">
+        <label>Ruta de investigación</label>
+        <div class="chip-group" role="radiogroup" aria-label="Ruta">
+          <?php foreach (['R00', 'R01', 'R00 → R01'] as $op): ?>
+          <input type="radio" name="ruta" id="ruta-<?= str_replace([' ', '→'], ['-','a'], $op) ?>"
+                 value="<?= $op ?>"
+                 <?= ($f['ruta'] === $op || ($f['ruta'] === '' && $op === 'R01')) ? 'checked' : '' ?>>
+          <label for="ruta-<?= str_replace([' ', '→'], ['-','a'], $op) ?>"><?= $op ?></label>
+          <?php endforeach; ?>
+        </div>
+        <span class="campo-hint">R00 = identificar cargo; R01 = avanzar hacia RFQ</span>
+      </div>
+
+      <!-- PROFUNDIDAD (chips) -->
+      <div class="form-grupo">
+        <label>Profundidad de investigación</label>
+        <div class="chip-group" role="radiogroup" aria-label="Profundidad">
+          <?php foreach (['estándar', 'básica', 'exploratoria'] as $op): ?>
+          <input type="radio" name="profundidad"
+                 id="prof-<?= $op ?>"
+                 value="<?= $op ?>"
+                 <?= $f['profundidad'] === $op ? 'checked' : '' ?>>
+          <label for="prof-<?= $op ?>"><?= ucfirst($op) ?></label>
+          <?php endforeach; ?>
+        </div>
+      </div>
+
+      <!-- IDIOMAS -->
+      <div class="form-grupo">
         <label for="idiomas">Idiomas de búsqueda</label>
-        <input type="text" id="idiomas" name="idiomas" maxlength="100"
-               value="<?= htmlspecialchars($expediente['idiomas'] ?? 'español, inglés') ?>">
+        <input type="text" id="idiomas" name="idiomas"
+               value="<?= $f['idiomas'] ?>"
+               maxlength="100"
+               placeholder="español, inglés">
+        <span class="campo-hint">Las consultas bilingües están previstas pero no ejecutadas aún.</span>
+      </div>
+
+      <!-- MODO (solo lectura — R-10) -->
+      <div class="form-grupo">
+        <label>Modo</label>
+        <div class="campo-lock" aria-readonly="true">
+          <span class="campo-lock__icono" aria-hidden="true">🔒</span>
+          <?= htmlspecialchars($modo_actual) ?>
+        </div>
+        <span class="campo-hint">Fijo: "desde cero" por decisión del reto (R-10)</span>
+      </div>
+
+      <!-- REPORTE (solo lectura — R-10) -->
+      <div class="form-grupo">
+        <label>Reporte</label>
+        <div class="campo-lock" aria-readonly="true">
+          <span class="campo-lock__icono" aria-hidden="true">🔒</span>
+          <?= htmlspecialchars($formato_actual) ?>
+        </div>
+        <span class="campo-hint">Fijo: PDF por decisión del reto (R-10)</span>
+      </div>
+
+    </div><!-- /form-grid -->
+
+    <hr class="divider">
+
+    <div class="btn-row">
+      <button type="submit" class="btn btn--turquesa" id="btn-guardar">
+        <span aria-hidden="true"><?= $expediente ? '💾' : '➕' ?></span>
+        <?= $expediente ? 'Guardar cambios' : 'Crear expediente' ?>
+      </button>
+      <?php if ($expediente): ?>
+      <a href="?p=evidencias" class="btn btn--outline btn--sm">
+        <span aria-hidden="true">➡️</span> Ir a Evidencias
+      </a>
+      <?php endif; ?>
+      <span class="campo-hint" style="margin-left:auto;">
+        <span style="color:var(--turquesa-d);">*</span> Campo obligatorio
+      </span>
     </div>
 
-    <div class="form-grupo">
-        <label for="profundidad">Profundidad</label>
-        <select id="profundidad" name="profundidad">
-            <?php foreach (['completa','básica','exploratoria'] as $opcion): ?>
-            <option value="<?= $opcion ?>" <?= ($expediente['profundidad'] ?? 'completa') === $opcion ? 'selected' : '' ?>>
-                <?= ucfirst($opcion) ?>
-            </option>
-            <?php endforeach; ?>
-        </select>
-    </div>
+  </form>
+</div><!-- /card -->
 
-    <button type="submit" class="btn btn-primario">
-        <?= $expediente ? 'Actualizar ficha' : 'Crear ficha' ?>
-    </button>
-</form>
+<script>
+/* ── Validación cliente (JavaScript) ─────────────────────── */
+(function () {
+  'use strict';
+
+  // Campos a validar: [id-input, id-span-error, mensaje]
+  var reglas = [
+    ['oferta',   'oferta-error',   'La oferta es obligatoria.'],
+    ['pais',     'pais-error',     'El país es obligatorio.'],
+    ['objetivo', 'objetivo-error', 'El objetivo es obligatorio.'],
+  ];
+
+  var form = document.getElementById('form-ficha');
+  if (!form) return;
+
+  /* Validar un campo individual */
+  function validarCampo(id, errorId, mensaje) {
+    var input = document.getElementById(id);
+    var span  = document.getElementById(errorId);
+    if (!input || !span) return true;
+
+    var vacio = input.value.trim() === '';
+    input.classList.toggle('input-error', vacio);
+    span.classList.toggle('visible', vacio);
+    if (vacio) span.textContent = mensaje;
+    return !vacio;
+  }
+
+  /* Limpiar error al escribir */
+  reglas.forEach(function (r) {
+    var input = document.getElementById(r[0]);
+    if (!input) return;
+    input.addEventListener('input', function () {
+      validarCampo(r[0], r[1], r[2]);
+    });
+  });
+
+  /* Validar antes de enviar */
+  form.addEventListener('submit', function (e) {
+    var valido = true;
+    reglas.forEach(function (r) {
+      if (!validarCampo(r[0], r[1], r[2])) valido = false;
+    });
+    if (!valido) {
+      e.preventDefault();
+      /* Foco al primer campo con error */
+      var primero = form.querySelector('.input-error');
+      if (primero) primero.focus();
+    }
+  });
+
+})();
+</script>

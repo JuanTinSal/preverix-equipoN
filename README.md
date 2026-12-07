@@ -26,6 +26,12 @@ preverix-equipoN/
 │       ├── structure.md
 │       └── tech.md
 ├── app/
+│   ├── directorio.php      # Acceso directo a P2 usando el router compartido
+│   ├── detalle.php         # Acceso directo a P3 usando el router compartido
+│   ├── afirmacion.php      # Acceso directo a P4 para registrar/corregir
+│   ├── src/
+│   │   ├── afirmacion.php  # Validación y transacciones de P4
+│   │   └── detalle.php     # Consultas PDO y reglas INV-2 a INV-8 de P3
 │   ├── config/
 │   │   ├── db.php            # Conexion PDO a MySQL
 │   │   └── gemini.php        # Cliente Gemini API
@@ -41,6 +47,8 @@ preverix-equipoN/
 │       ├── ficha.php         # Crear/editar expediente (R-09, R-10)
 │       ├── evidencias.php    # Fuentes, cargos, personas, vinculos
 │       ├── directorio.php    # Tabla de cargos con busqueda (R-03, R-11)
+│       ├── detalle.php       # Detalle de sujetos, evidencia y versiones (P3)
+│       ├── afirmacion.php    # Registro/correccion transaccional (P4)
 │       ├── extractor.php     # Extraccion con Gemini + revision humana (R-12, R-13)
 │       ├── auditor.php       # Matriz 3x3 y conflictos (R-05, R-14)
 │       └── estratega.php     # Plan R01 y exportacion PDF (R-08, R-15)
@@ -76,6 +84,7 @@ cp .env.example .env
 
 ```bash
 mysql -u root < database/schema.sql
+mysql -u root < database/schema_dia3_patch.sql
 mysql -u root < database/seed.sql
 ```
 
@@ -91,6 +100,23 @@ FLUSH PRIVILEGES;
 
 Coloca la carpeta `app/public/` como raiz del virtual host de XAMPP  
 o accede directamente a `http://localhost/preverix-equipoN/app/public/`.
+
+P2 Directorio: abre `index.php?p=directorio` desde la app. Para demostrar
+V3, verifica el cargo ID 1 (sin titular); para V5, abre la pestana Personas y
+verifica DEMO-P07 o DEMO-P08 (sin cargo conocido). Tambien existe
+`app/directorio.php` como acceso directo al mismo router.
+
+P3 Detalle: selecciona un cargo o una persona desde P2. Para V2, abre el
+cargo ID 1 o 2: el titulo original en ingles, el idioma y la traduccion al
+espanol se muestran en campos independientes. El acceso directo es
+`app/detalle.php?tipo=cargo&id=1`.
+
+P4 Afirmaciones: desde P3 elige “Nueva afirmación” o “Corregir”, o abre
+`app/afirmacion.php`. Para V1 intenta guardar sin fuente: se rechaza y no se
+inserta ninguna fila. Para V4 usa una fuente sin fecha del dato (por ejemplo,
+una fuente con fecha_dato NULL) y selecciona Vigente: se guarda como Pendiente.
+Ejecuta `php tests/afirmacion_test.php` para probar V1, V4, simulación,
+versionado y rollback.
 
 ### 5. MCP Python (opcional, para T-11)
 
