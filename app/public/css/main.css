@@ -1,0 +1,218 @@
+/* PREVERIX — Estilos base
+   Sin frameworks; HTML/CSS/JS puro (stack obligatorio). */
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+:root {
+    --color-primario:  #1a4f8a;
+    --color-acento:    #e8a020;
+    --color-fondo:     #f5f7fa;
+    --color-texto:     #1a1a1a;
+    --color-borde:     #d0d7e3;
+    --color-error:     #c0392b;
+    --color-ok:        #27ae60;
+    --radio:           4px;
+    --sombra:          0 2px 8px rgba(0,0,0,.10);
+    --fuente-base:     'Segoe UI', Arial, sans-serif;
+}
+
+body {
+    font-family: var(--fuente-base);
+    background: var(--color-fondo);
+    color: var(--color-texto);
+    line-height: 1.6;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ── Navegación ─────────────────────────────────────────────── */
+.nav-principal {
+    background: var(--color-primario);
+    color: #fff;
+    padding: .75rem 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    flex-wrap: wrap;
+}
+
+.nav-logo {
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+}
+
+.nav-principal ul {
+    list-style: none;
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.nav-principal a {
+    color: #fff;
+    text-decoration: none;
+    padding: .25rem .6rem;
+    border-radius: var(--radio);
+    transition: background .15s;
+}
+
+.nav-principal a:hover,
+.nav-principal a[aria-current="page"] {
+    background: var(--color-acento);
+    color: #1a1a1a;
+}
+
+/* ── Contenido principal ────────────────────────────────────── */
+main#contenido-principal {
+    flex: 1;
+    padding: 1.5rem;
+    max-width: 1100px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+h1 { font-size: 1.5rem; margin-bottom: 1rem; color: var(--color-primario); }
+h2 { font-size: 1.2rem; margin-bottom: .75rem; }
+
+/* ── Formularios ────────────────────────────────────────────── */
+.form-grupo {
+    margin-bottom: 1rem;
+}
+
+.form-grupo label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: .3rem;
+}
+
+.form-grupo input,
+.form-grupo select,
+.form-grupo textarea {
+    width: 100%;
+    padding: .5rem .75rem;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio);
+    font-family: inherit;
+    font-size: .95rem;
+}
+
+.form-grupo input:focus,
+.form-grupo select:focus,
+.form-grupo textarea:focus {
+    outline: 2px solid var(--color-primario);
+    outline-offset: 2px;
+}
+
+/* ── Botones ────────────────────────────────────────────────── */
+.btn {
+    display: inline-block;
+    padding: .5rem 1.2rem;
+    border: none;
+    border-radius: var(--radio);
+    cursor: pointer;
+    font-size: .95rem;
+    font-family: inherit;
+    transition: opacity .15s;
+}
+
+.btn:hover { opacity: .85; }
+
+.btn-primario {
+    background: var(--color-primario);
+    color: #fff;
+}
+
+.btn-acento {
+    background: var(--color-acento);
+    color: #1a1a1a;
+}
+
+.btn-peligro {
+    background: var(--color-error);
+    color: #fff;
+}
+
+/* ── Alertas ────────────────────────────────────────────────── */
+.alerta {
+    padding: .75rem 1rem;
+    border-radius: var(--radio);
+    margin-bottom: 1rem;
+    font-size: .95rem;
+}
+
+.alerta-error  { background: #fdecea; border-left: 4px solid var(--color-error); }
+.alerta-ok     { background: #eafaf1; border-left: 4px solid var(--color-ok); }
+.alerta-aviso  { background: #fff8e1; border-left: 4px solid var(--color-acento); }
+
+/* ── Tablas ─────────────────────────────────────────────────── */
+.tabla-preverix {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1.5rem;
+    font-size: .93rem;
+    box-shadow: var(--sombra);
+    background: #fff;
+    border-radius: var(--radio);
+    overflow: hidden;
+}
+
+.tabla-preverix th {
+    background: var(--color-primario);
+    color: #fff;
+    padding: .6rem .8rem;
+    text-align: left;
+}
+
+.tabla-preverix td {
+    padding: .55rem .8rem;
+    border-bottom: 1px solid var(--color-borde);
+}
+
+.tabla-preverix tr:last-child td { border-bottom: none; }
+
+.tabla-preverix tr:hover td { background: #f0f4fc; }
+
+/* ── Tarjetas ───────────────────────────────────────────────── */
+.tarjeta {
+    background: #fff;
+    border-radius: var(--radio);
+    padding: 1.25rem;
+    box-shadow: var(--sombra);
+    margin-bottom: 1.25rem;
+}
+
+/* ── Insignias de estado ────────────────────────────────────── */
+.badge {
+    display: inline-block;
+    padding: .15rem .55rem;
+    border-radius: 999px;
+    font-size: .78rem;
+    font-weight: 600;
+}
+
+.badge-pendiente  { background: #fff3cd; color: #856404; }
+.badge-conflicto  { background: #fdecea; color: var(--color-error); }
+.badge-confirmado { background: #eafaf1; color: #1a7a45; }
+.badge-sugerido   { background: #e8f4fc; color: #0d6efd; }
+
+/* ── Pie ────────────────────────────────────────────────────── */
+footer {
+    text-align: center;
+    padding: .75rem;
+    font-size: .82rem;
+    color: #666;
+    border-top: 1px solid var(--color-borde);
+    background: #fff;
+}
+
+/* ── Responsivo básico ──────────────────────────────────────── */
+@media (max-width: 640px) {
+    .nav-principal { gap: .75rem; }
+    main#contenido-principal { padding: 1rem; }
+}
