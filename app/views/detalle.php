@@ -359,7 +359,7 @@ $url_p4 = '?p=afirmacion&tipo=' . $tipo . '&id=' . $id;
 <?php if (!$afirmaciones): ?>
   <div class="alerta alerta--aviso" role="status">
     <span class="alerta__icono">📭</span>
-    <span>No hay afirmaciones registradas para este <?= $tipo ?>. 
+    <span>No hay afirmaciones registradas para este <?= $tipo ?>.
     <a href="<?= htmlspecialchars($url_p4) ?>">Registrar la primera afirmación →</a></span>
   </div>
 

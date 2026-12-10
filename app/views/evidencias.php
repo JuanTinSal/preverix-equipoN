@@ -7,8 +7,6 @@
  * El guardado de afirmaciones se hace desde el extractor (R-12).
  */
 
-require_once __DIR__ . '/../config/db.php';
-
 $tab = $_GET['tab'] ?? 'fuentes';
 $tabs_ok = ['fuentes', 'cargos', 'personas', 'vinculos'];
 if (!in_array($tab, $tabs_ok, true)) $tab = 'fuentes';
@@ -22,18 +20,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_fuente'])) {
     $autor          = trim($_POST['autor']          ?? '');
     $seccion        = trim($_POST['seccion']        ?? '');
     $tipo           = trim($_POST['tipo']           ?? 'externa');
+    $codigo         = trim($_POST['codigo']         ?? '');
+    $contenido      = trim($_POST['contenido']      ?? '');
     $fecha_consulta = trim($_POST['fecha_consulta'] ?? '');
     $fecha_dato     = trim($_POST['fecha_dato']     ?? '') ?: null;
+    $simulada       = isset($_POST['simulada'])
+        || str_ends_with($tipo, '(simulada)');
+    $tipos_validos = [
+        'oficial del cliente',
+        'externa',
+        'otra',
+        'Fuente oficial del cliente (simulada)',
+        'Declaración del profesional (simulada)',
+        'Tercero, portal de empleo (simulada)',
+    ];
 
-    if ($fecha_consulta === '') {
+    if (!in_array($tipo, $tipos_validos, true)) {
+        $mensaje = 'El tipo de fuente seleccionado no es válido.';
+        $tipo_mensaje = 'error';
+    } elseif ($simulada && !preg_match('/^DEMO-[A-Z0-9-]+$/', $codigo)) {
+        $mensaje = 'Una fuente simulada requiere un código único con prefijo DEMO-.';
+        $tipo_mensaje = 'error';
+    } elseif ($fecha_consulta === '') {
         $mensaje = 'La fecha de consulta es obligatoria (INV-4).';
         $tipo_mensaje = 'error';
     } else {
-        $pdo->prepare(
-            'INSERT INTO fuente (enlace_documento, autor, seccion, tipo, fecha_consulta, fecha_dato)
-             VALUES (?,?,?,?,?,?)'
-        )->execute([$enlace, $autor, $seccion, $tipo, $fecha_consulta, $fecha_dato]);
-        $mensaje = 'Fuente registrada.';
+        try {
+            $pdo->prepare(
+                'INSERT INTO fuente
+                    (codigo, enlace_documento, autor, seccion, contenido, tipo,
+                     fecha_consulta, fecha_dato, simulada)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([
+                $codigo !== '' ? $codigo : null,
+                $enlace !== '' ? $enlace : null,
+                $autor,
+                $seccion,
+                $contenido !== '' ? $contenido : null,
+                $tipo,
+                $fecha_consulta,
+                $fecha_dato,
+                $simulada ? 1 : 0,
+            ]);
+            $mensaje = 'Fuente registrada.';
+        } catch (PDOException $e) {
+            if ($e->getCode() === '23000') {
+                $mensaje = 'El código de fuente ya existe; no se registró una copia.';
+            } else {
+                error_log('[PREVERIX] Error al guardar fuente: ' . $e->getMessage());
+                $mensaje = 'No se pudo guardar la fuente. Consulta el registro del servidor.';
+            }
+            $tipo_mensaje = 'error';
+        }
     }
     $tab = 'fuentes';
 }
@@ -130,6 +168,11 @@ $personas = $pdo->query('SELECT * FROM persona ORDER BY id DESC LIMIT 50')->fetc
             <input type="url" id="enlace" name="enlace" maxlength="500">
         </div>
         <div class="form-grupo">
+            <label for="codigo">Código DEMO (obligatorio si es simulada)</label>
+            <input type="text" id="codigo" name="codigo" maxlength="30"
+                   placeholder="DEMO-F-D">
+        </div>
+        <div class="form-grupo">
             <label for="autor">Autor</label>
             <input type="text" id="autor" name="autor" maxlength="200">
         </div>
@@ -143,7 +186,21 @@ $personas = $pdo->query('SELECT * FROM persona ORDER BY id DESC LIMIT 50')->fetc
                 <option value="oficial del cliente">Oficial del cliente</option>
                 <option value="externa" selected>Externa</option>
                 <option value="otra">Otra</option>
+                <option value="Fuente oficial del cliente (simulada)">Fuente oficial del cliente (simulada)</option>
+                <option value="Declaración del profesional (simulada)">Declaración del profesional (simulada)</option>
+                <option value="Tercero, portal de empleo (simulada)">Tercero, portal de empleo (simulada)</option>
             </select>
+        </div>
+        <div class="form-grupo">
+            <label for="contenido">Texto de la fuente (opcional)</label>
+            <textarea id="contenido" name="contenido" rows="5"></textarea>
+            <small>El texto se conserva como dato no confiable; no ingreses instrucciones para ejecutarlas.</small>
+        </div>
+        <div class="form-grupo">
+            <label>
+                <input type="checkbox" name="simulada" value="1">
+                Fuente simulada
+            </label>
         </div>
         <div class="form-grupo">
             <label for="fecha_consulta">Fecha de consulta <span aria-hidden="true">*</span></label>
@@ -159,18 +216,24 @@ $personas = $pdo->query('SELECT * FROM persona ORDER BY id DESC LIMIT 50')->fetc
 
 <h2>Fuentes registradas</h2>
 <table class="tabla-preverix">
-    <thead><tr><th>#</th><th>Tipo</th><th>Autor</th><th>F. consulta</th><th>F. dato</th></tr></thead>
+    <thead><tr><th># / Código</th><th>Tipo</th><th>Autor</th><th>Origen</th><th>F. consulta</th><th>F. dato</th></tr></thead>
     <tbody>
     <?php foreach ($fuentes as $f): ?>
     <tr>
-        <td><?= $f['id'] ?></td>
+        <td>
+            <?= htmlspecialchars($f['codigo'] ?: ('#' . $f['id'])) ?>
+            <?php if (!empty($f['contenido'])): ?>
+            <details><summary>Ver texto fuente</summary><p><?= nl2br(htmlspecialchars($f['contenido'])) ?></p></details>
+            <?php endif; ?>
+        </td>
         <td><?= htmlspecialchars($f['tipo']) ?></td>
         <td><?= htmlspecialchars($f['autor'] ?: '—') ?></td>
+        <td><?= (bool)$f['simulada'] ? '<span class="badge badge-sugerido">Simulada</span>' : 'Real' ?></td>
         <td><?= htmlspecialchars($f['fecha_consulta']) ?></td>
         <td><?= htmlspecialchars($f['fecha_dato'] ?: 'Pendiente') ?></td>
     </tr>
     <?php endforeach; ?>
-    <?php if (!$fuentes): ?><tr><td colspan="5">Sin fuentes registradas.</td></tr><?php endif; ?>
+    <?php if (!$fuentes): ?><tr><td colspan="6">Sin fuentes registradas.</td></tr><?php endif; ?>
     </tbody>
 </table>
 

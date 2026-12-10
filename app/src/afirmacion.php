@@ -256,12 +256,14 @@ function guardar_afirmacion_p4(PDO $pdo, array $entrada): array
         $vigencia_forzada = $vigencia !== $vigencia_solicitada;
         $version = $anterior ? (int)$anterior['version'] + 1 : 1;
         $anterior_id = $anterior ? (int)$anterior['id'] : null;
+        $fuente_simulada = (bool)$fuente['simulada'];
 
         $stmt_insertar = $pdo->prepare(
             'INSERT INTO afirmacion
                 (fuente_id, expediente_id, sujeto_tipo, sujeto_id, atributo,
-                 valor, texto_literal, evidencia, vigencia, version, anterior_id, historico)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)'
+                 valor, texto_literal, evidencia, vigencia, version, anterior_id,
+                 historico, codigo_demo, simulada)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)'
         );
         $stmt_insertar->execute([
             (int)$fuente_id,
@@ -275,8 +277,16 @@ function guardar_afirmacion_p4(PDO $pdo, array $entrada): array
             $vigencia,
             $version,
             $anterior_id,
+            $fuente_simulada ? 1 : 0,
         ]);
         $nueva_id = (int)$pdo->lastInsertId();
+
+        if ($fuente_simulada) {
+            $stmt_codigo = $pdo->prepare(
+                'UPDATE afirmacion SET codigo_demo = ? WHERE id = ?'
+            );
+            $stmt_codigo->execute(['DEMO-AF-' . $nueva_id, $nueva_id]);
+        }
 
         if ($anterior) {
             $stmt_historica = $pdo->prepare(

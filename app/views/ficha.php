@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
         || !isset($_SESSION['csrf_token'])
         || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))
     {
-        // Token inválido: rechazar silenciosamente y regenerar
+        $errores['formulario'] = 'La sesión del formulario venció. Vuelve a intentarlo.';
         session_regenerate_id(true);
     } else {
         $resultado  = guardar_expediente($pdo, $_POST);
@@ -35,11 +35,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
 }
 
 // ── Generar token CSRF ────────────────────────────────────────
-if (session_status() === PHP_SESSION_NONE) { session_start(); }
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 $csrf = $_SESSION['csrf_token'];
+
+$org_id_ficha = isset($org['id']) ? (int)$org['id'] : 0;
+$expediente_id_ficha = isset($expediente['id']) ? (int)$expediente['id'] : 0;
+$stmt_fuentes_ficha = $pdo->query('SELECT COUNT(*) FROM fuente WHERE simulada = 0');
+$fuentes_ficha_count = (int)$stmt_fuentes_ficha->fetchColumn();
+$cargos_ficha_count = 0;
+if ($org_id_ficha > 0) {
+    $stmt_cargos_ficha = $pdo->prepare('SELECT COUNT(*) FROM cargo WHERE organizacion_id = ? AND simulado = 0');
+    $stmt_cargos_ficha->execute([$org_id_ficha]);
+    $cargos_ficha_count = (int)$stmt_cargos_ficha->fetchColumn();
+}
+$acciones_ficha_count = 0;
+if ($expediente_id_ficha > 0) {
+    $stmt_acciones_ficha = $pdo->prepare(
+        "SELECT COUNT(*) FROM accion WHERE expediente_id = ? AND estado = 'completado'"
+    );
+    $stmt_acciones_ficha->execute([$expediente_id_ficha]);
+    $acciones_ficha_count = (int)$stmt_acciones_ficha->fetchColumn();
+}
+$hitos_ficha = [
+    ['label' => 'Expediente creado', 'done' => $expediente !== null],
+    ['label' => 'Fuentes reales documentadas', 'done' => $fuentes_ficha_count > 0],
+    ['label' => 'Cargos reales registrados', 'done' => $cargos_ficha_count > 0],
+    ['label' => 'Acción marcada completada', 'done' => $acciones_ficha_count > 0],
+];
+$hitos_ficha_completados = count(array_filter(
+    $hitos_ficha,
+    static fn(array $hito): bool => $hito['done']
+));
+$progreso_ficha = (int)round($hitos_ficha_completados / count($hitos_ficha) * 100);
 
 // ── Valores a mostrar en el formulario ────────────────────────
 // Prioridad: POST (si falla validación) > BD > defaults
@@ -65,11 +94,37 @@ $formato_actual = $expediente['formato'] ?? 'PDF';
   </div>
 </div>
 
+<section class="card">
+  <div class="section-heading" style="margin-top:0">
+    <div><h2>Oferta industrial FRP / PRFV</h2><p>Productos incluidos en la oferta comercial del expediente; no se afirma que la organización los utilice.</p></div>
+  </div>
+  <div class="product-grid">
+    <article class="product-card"><span class="product-card__icon" aria-hidden="true">▦</span><div><h3>Rejillas industriales FRP</h3><p>Producto incluido en la oferta del proveedor.</p></div></article>
+    <article class="product-card"><span class="product-card__icon" aria-hidden="true">▤</span><div><h3>Plataformas industriales FRP</h3><p>Producto incluido en la oferta del proveedor.</p></div></article>
+    <article class="product-card"><span class="product-card__icon" aria-hidden="true">◉</span><div><h3>Tuberías industriales PRFV</h3><p>Producto incluido en la oferta del proveedor.</p></div></article>
+  </div>
+  <div class="route-progress">
+    <div class="route-progress__head"><h3>Avance por hitos registrados</h3><span><?= $hitos_ficha_completados ?>/<?= count($hitos_ficha) ?> · <?= $progreso_ficha ?>%</span></div>
+    <div class="route-progress__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= $progreso_ficha ?>" aria-label="Hitos comerciales registrados"><span style="width:<?= $progreso_ficha ?>%"></span></div>
+    <div class="milestone-list">
+      <?php foreach ($hitos_ficha as $hito): ?>
+        <div class="milestone<?= $hito['done'] ? ' is-done' : '' ?>"><span class="milestone__mark" aria-hidden="true"><?= $hito['done'] ? '✓' : '·' ?></span><span><?= htmlspecialchars($hito['label'], ENT_QUOTES, 'UTF-8') ?></span></div>
+      <?php endforeach; ?>
+    </div>
+    <p class="chart-card__hint" style="margin:.7rem 0 0">Cada hito tiene el mismo peso. El porcentaje no representa una RFQ obtenida ni una venta.</p>
+  </div>
+</section>
+
 <!-- ── Alerta de resultado ────────────────────────────────── -->
 <?php if ($resultado !== null): ?>
 <div class="alerta alerta--<?= $resultado['ok'] ? 'ok' : 'error' ?>" role="alert" aria-live="polite">
   <span class="alerta__icono"><?= $resultado['ok'] ? '✅' : '❌' ?></span>
   <span><?= htmlspecialchars($resultado['mensaje']) ?></span>
+</div>
+<?php endif; ?>
+<?php if (isset($errores['formulario'])): ?>
+<div class="alerta alerta--error" role="alert">
+  <?= htmlspecialchars($errores['formulario']) ?>
 </div>
 <?php endif; ?>
 
@@ -93,7 +148,7 @@ $formato_actual = $expediente['formato'] ?? 'PDF';
     </div>
     <div class="info-org__item">
       <span class="info-org__label">País</span>
-      <span class="info-org__valor"><?= htmlspecialchars($org['alias_es'] ?? '—') ?></span>
+      <span class="info-org__valor"><?= htmlspecialchars($expediente['pais'] ?? '—') ?></span>
     </div>
     <div class="info-org__item">
       <span class="info-org__label">Dominio oficial</span>

@@ -193,8 +193,8 @@ if (preg_match('/^(organizacion|cargo|persona):([1-9][0-9]*)$/D', $form['sujeto'
     </div>
 
     <div class="form-grupo">
-      <label for="p4-fuente">Fuente</label>
-      <select id="p4-fuente" name="fuente_id" required>
+      <label for="p4-fuente">Fuente <span class="req" aria-hidden="true">*</span></label>
+      <select id="p4-fuente" name="fuente_id">
         <option value="">Selecciona una fuente</option>
         <?php foreach ($opciones['fuentes'] as $fuente): ?>
         <option value="<?= (int)$fuente['id'] ?>"

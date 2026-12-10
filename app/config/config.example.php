@@ -10,4 +10,6 @@ return [
     'db_name' => 'preverix',
     'db_user' => 'root',
     'db_pass' => '',          // Escribe tu contraseña de MySQL/XAMPP aquí
+    // Genera un secreto largo y aleatorio y consérvalo solo en config.php y n8n.
+    'n8n_api_token' => '',
 ];

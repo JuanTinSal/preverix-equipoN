@@ -17,7 +17,7 @@
  */
 function obtener_organizacion(PDO $pdo): array|false
 {
-    $stmt = $pdo->prepare('SELECT id, razon_social, nombre_comercial, alias_es, pais, dominio_oficial
+    $stmt = $pdo->prepare('SELECT id, razon_social, nombre_comercial, alias_es, dominio_oficial
                            FROM organizacion WHERE id = ?');
     $stmt->execute([1]);                       // id=1 es la única org. del PMV (R-10)
     return $stmt->fetch();

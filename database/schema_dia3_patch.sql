@@ -1,4 +1,4 @@
-﻿-- =============================================================
+-- =============================================================
 -- PREVERIX — Patch schema Día 3
 -- Aplica SOLO si el schema del Día 2 no tiene estos campos.
 -- Idempotente: usa IF NOT EXISTS en cada ALTER.

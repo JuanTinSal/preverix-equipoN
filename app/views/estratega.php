@@ -3,9 +3,14 @@
  * Pantalla: Estratega
  * Requisitos: R-08 (plan R01, acciones, vacios, exportar PDF),
  *             R-15 (pertinencia y confianza separadas)
- * El PDF se genera con FPDF (T-15). La integracion n8n+MCP en T-14.
+ * La consulta del agente se limita a Gemini Function Calling y herramientas de lectura.
  */
-require_once __DIR__ . '/../config/db.php';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (empty($_SESSION['estratega_csrf'])) {
+    $_SESSION['estratega_csrf'] = bin2hex(random_bytes(32));
+}
 
 $acciones = $pdo->query(
     'SELECT a.*, c.titulo_original, c.area, f.autor AS fuente_autor
@@ -30,20 +35,71 @@ $color_estado = [
     'no requerido' => '',
 ];
 ?>
-<h1>Estratega &mdash; Plan hacia la RFQ</h1>
+<header class="pantalla-header estratega-page-heading">
+    <div>
+        <h1>Estratega R01</h1>
+        <p>Explora la oferta FRP/PRFV para Minera Las Bambas S.A., como caso de estudio independiente.</p>
+    </div>
+    <span class="provider-status">El proveedor se confirma al realizar una consulta</span>
+</header>
 
 <div class="alerta alerta-aviso">
-    <strong>Aviso:</strong> Este plan es una guia de investigacion comercial.
-    No garantiza venta ni RFQ asegurada. La pertinencia y la confianza son campos separados (R-15).
+    <strong>Control humano:</strong> el agente consulta y propone; la persona confirma; el código escribe.
+    Este chat no modifica la base y no garantiza una venta ni una RFQ.
 </div>
 
+<section class="estratega-chat"
+         id="estratega-chat"
+         data-endpoint="api/estratega.php"
+         data-csrf-token="<?= htmlspecialchars($_SESSION['estratega_csrf'], ENT_QUOTES, 'UTF-8') ?>">
+    <div class="estratega-chat__heading">
+        <div>
+            <h2>Conversación comercial</h2>
+            <p>Pertinencia comercial y confianza en la evidencia se muestran por separado. Las citas y herramientas consultadas quedan disponibles en cada respuesta.</p>
+        </div>
+        <span class="estratega-chat__readonly"><?= $icon('shield', 'icon') ?> Solo lectura</span>
+    </div>
+
+    <div class="estratega-chat__messages" id="estratega-mensajes"
+         aria-live="polite" aria-relevant="additions text">
+        <article class="estratega-message estratega-message--assistant">
+            <div class="estratega-message__label">PREVERIX · Estratega R01</div>
+            <p>Consulto únicamente la evidencia disponible. Si los datos no bastan, indicaré qué falta verificar.</p>
+        </article>
+    </div>
+
+    <div class="estratega-chat__quick" role="group" aria-label="Preguntas rápidas">
+        <button type="button" class="btn btn-secundario" data-estratega-prompt="¿Por dónde debemos empezar para venderles FRP?">¿Por dónde empezar?</button>
+        <button type="button" class="btn btn-secundario" data-estratega-prompt="¿Qué cargos son pertinentes para nuestros productos?">Cargos pertinentes</button>
+        <button type="button" class="btn btn-secundario" data-estratega-prompt="¿Qué información nos falta investigar?">Vacíos por investigar</button>
+        <button type="button" class="btn btn-secundario" data-estratega-prompt="¿Cuál es el canal oficial de proveedores?">Canal oficial</button>
+        <button type="button" class="btn btn-secundario" data-estratega-prompt="¿Qué cargos de contratos no tienen titular?">Contratos sin titular</button>
+    </div>
+
+    <form class="estratega-chat__form" id="estratega-form">
+        <label for="estratega-pregunta">Pregunta para el agente</label>
+        <textarea id="estratega-pregunta" name="mensaje" rows="3" maxlength="1500"
+                  placeholder="Pregunta sobre cargos, evidencia o próximos pasos…" required><?= isset($_GET['demo_pregunta']) && is_string($_GET['demo_pregunta']) ? htmlspecialchars(substr($_GET['demo_pregunta'], 0, 1500), ENT_QUOTES, 'UTF-8') : '' ?></textarea>
+        <div class="estratega-chat__form-footer">
+            <span>Máximo 1500 caracteres. No incluyas datos personales sensibles.</span>
+            <div>
+                <button type="submit" class="btn btn-primario" id="estratega-enviar">Enviar pregunta</button>
+                <button type="button" class="btn btn-acento" id="estratega-generar-plan">Generar plan R01</button>
+            </div>
+        </div>
+    </form>
+    <p class="estratega-chat__status" id="estratega-estado" role="status" aria-live="polite"></p>
+</section>
+
+<script src="assets/estratega.js?v=2" defer></script>
+
 <!-- Acciones del plan -->
-<h2 style="margin-top:1rem;">Acciones del plan R01</h2>
+<h2 class="estratega-section-title">Acciones R01 registradas</h2>
 
 <?php if (!$acciones): ?>
 <div class="alerta alerta-aviso">
-    Sin acciones registradas. La generacion automatica del plan se implementa en T-14 (n8n + MCP).
-    Puedes registrar acciones manualmente:
+    No hay acciones R01 persistidas. Las propuestas del chat no se guardan automáticamente.
+    Puedes registrar manualmente las acciones confirmadas por una persona:
 </div>
 <?php else: ?>
 <table class="tabla-preverix">
@@ -150,13 +206,8 @@ $color_estado = [
 <!-- Exportar PDF -->
 <div class="tarjeta" style="margin-top:1.5rem;">
     <h2>Exportar reporte R01 a PDF</h2>
-    <p>La exportacion a PDF con FPDF se implementa en la tarea T-15.</p>
+    <p>La exportación del reporte PDF permanece pendiente; el chat no crea ni guarda archivos.</p>
     <button class="btn btn-primario" disabled title="Disponible en T-15">
         Exportar PDF (T-15)
     </button>
-</div>
-
-<div class="alerta alerta-aviso" style="margin-top:1rem;">
-    <strong>T-14 / T-15:</strong> Generacion automatica del plan via n8n+MCP y exportacion PDF
-    pendientes de implementacion segun tasks.md.
 </div>

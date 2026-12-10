@@ -78,7 +78,9 @@ $pdo->exec("
         vigencia TEXT NOT NULL,
         version INTEGER NOT NULL,
         anterior_id INTEGER UNIQUE,
-        historico INTEGER NOT NULL DEFAULT 0
+        historico INTEGER NOT NULL DEFAULT 0,
+        codigo_demo TEXT,
+        simulada INTEGER NOT NULL DEFAULT 0
     );
     INSERT INTO organizacion VALUES (1, 'Organizacion de prueba', 'cliente.example');
     INSERT INTO expediente VALUES (1, 1);
@@ -86,6 +88,7 @@ $pdo->exec("
     INSERT INTO fuente VALUES (1, 'External source', 'externa', 'https://externa.example/dato', '2026-12-07', NULL, 0);
     INSERT INTO fuente VALUES (2, 'Demo source without date', 'otra', 'https://demo.example/dato', '2026-12-07', NULL, 1);
     INSERT INTO fuente VALUES (3, 'Demo source dated', 'otra', 'https://demo.example/dato-vigente', '2026-12-07', '2026-12-01', 1);
+    INSERT INTO fuente VALUES (4, 'DEMO-F-A', 'Fuente oficial del cliente (simulada)', NULL, '2026-12-07', '2026-08-12', 1);
 ");
 
 try {
@@ -170,6 +173,33 @@ comprobar(
         && $segunda['vigencia'] === 'Vigente',
     'La nueva versión no quedó vigente o no encadenó la versión anterior.'
 );
+$stmt_demo = $pdo->prepare(
+    'SELECT codigo_demo, simulada FROM afirmacion WHERE id = ?'
+);
+$stmt_demo->execute([$segunda['id']]);
+$registro_demo = $stmt_demo->fetch(PDO::FETCH_ASSOC);
+comprobar(
+    $registro_demo['codigo_demo'] === 'DEMO-AF-' . $segunda['id']
+        && (int)$registro_demo['simulada'] === 1,
+    'Una afirmación derivada de una fuente simulada no recibió marca y código DEMO-.'
+);
+
+$confirmacion_simulada = entrada_afirmacion(
+    'organizacion:1',
+    '4',
+    'No debe elevarse una fuente simulada',
+    'Pendiente'
+);
+$confirmacion_simulada['evidencia'] = 'Confirmado por el cliente';
+try {
+    guardar_afirmacion_p4($pdo, $confirmacion_simulada);
+    throw new RuntimeException('Una fuente simulada se aceptó como confirmación del cliente.');
+} catch (InvalidArgumentException $e) {
+    comprobar(
+        str_contains($e->getMessage(), 'requiere una fuente oficial'),
+        'La fuente oficial simulada no fue rechazada como Confirmado por el cliente.'
+    );
+}
 
 $pdo->exec(
     'CREATE TRIGGER forzar_error_historico BEFORE UPDATE OF historico ON afirmacion

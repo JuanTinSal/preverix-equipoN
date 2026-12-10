@@ -23,6 +23,9 @@ $filtros = [
                    ? $_GET['tab']
                    : 'cargos',
 ];
+$vista_directorio = in_array($_GET['vista'] ?? '', ['table', 'cards'], true)
+    ? $_GET['vista']
+    : 'table';
 
 // Whitelist de enums — valores fuera de lista se ignoran silenciosamente
 if (!in_array($filtros['familia'],   FAMILIAS,   true)) $filtros['familia']   = '';
@@ -204,6 +207,18 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
   </a>
 </div>
 
+<?php $cantidad_actual = $filtros['tab'] === 'cargos' ? count($cargos) : count($personas); ?>
+<div class="directory-toolbar">
+  <span class="directory-toolbar__count">
+    <strong id="directory-visible-count"><?= $cantidad_actual ?></strong>
+    <span id="directory-count-label">registros con los filtros actuales</span>
+  </span>
+  <div class="view-switch" role="group" aria-label="Modo de visualización">
+    <button type="button" data-directory-view="table" aria-pressed="<?= $vista_directorio === 'table' ? 'true' : 'false' ?>">Tabla</button>
+    <button type="button" data-directory-view="cards" aria-pressed="<?= $vista_directorio === 'cards' ? 'true' : 'false' ?>">Tarjetas</button>
+  </div>
+</div>
+
 <!-- ══════════════════════════════════════════════════════════════
      TAB: CARGOS
      ══════════════════════════════════════════════════════════════ -->
@@ -232,7 +247,7 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
 
 <?php else: ?>
 <!-- Tabla de cargos -->
-<div class="card" style="padding:0;overflow:hidden;">
+<div class="card directorio-results" data-view="<?= htmlspecialchars($vista_directorio, ENT_QUOTES, 'UTF-8') ?>" style="padding:0;overflow-x:auto;">
   <table class="tabla-dir" aria-label="Cargos registrados">
     <thead>
       <tr>
@@ -257,7 +272,7 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
                <?= $vig === 'Histórica' ? 'fila-historica' : '' ?>">
 
       <!-- Título original + badges INV-2 / INV-8 -->
-      <td>
+      <td data-label="Cargo">
         <span class="cargo-titulo"><?= htmlspecialchars($c['titulo_original']) ?></span>
         <br><small class="texto-sutil">ID: <?= $es_simulado
             ? 'DEMO-C' . str_pad((string)$c['cargo_id'], 4, '0', STR_PAD_LEFT)
@@ -274,7 +289,7 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
       </td>
 
       <!-- Traducción INV-2 -->
-      <td>
+      <td data-label="Traducción">
         <?php if (!empty($c['traduccion'])): ?>
           <span class="traduccion-texto"><?= htmlspecialchars($c['traduccion']) ?></span>
           <span class="campo-hint"><?= htmlspecialchars($c['idioma'] === 'inglés' ? '(ES)' : '(EN)') ?></span>
@@ -284,7 +299,7 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
       </td>
 
       <!-- Familia / Nivel -->
-      <td>
+      <td data-label="Familia / nivel">
         <?php if ($c['familia']): ?>
         <span class="badge badge--familia"><?= htmlspecialchars(ucfirst($c['familia'])) ?></span>
         <?php endif; ?>
@@ -294,7 +309,7 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
       </td>
 
       <!-- Sede · Área -->
-      <td>
+      <td data-label="Sede / área">
         <span><?= htmlspecialchars($c['sede'] ?: '—') ?></span>
         <?php if ($c['area']): ?>
         <br><small class="texto-sutil"><?= htmlspecialchars($c['area']) ?></small>
@@ -302,7 +317,7 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
       </td>
 
       <!-- Titular (persona o etiqueta sin titular) INV-3 -->
-      <td>
+      <td data-label="Titular">
         <?php if (!$sin_titular): ?>
           <span class="persona-nombre">
             <?= htmlspecialchars($c['persona_nombre']) ?>
@@ -320,7 +335,7 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
       </td>
 
       <!-- Evidencia INV-5 / R-04 -->
-      <td>
+      <td data-label="Evidencia">
         <?php if ($c['af_id']): ?>
         <span class="badge <?= badge_evidencia($ev) ?>"
               <?= $ev === 'Sugerido por PREVERIX' ? 'title="Inferencia del sistema, no un hecho verificado"' : '' ?>>
@@ -335,14 +350,14 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
       </td>
 
       <!-- Vigencia -->
-      <td>
+      <td data-label="Vigencia">
         <span class="badge <?= badge_vigencia($vig) ?>">
           <?= htmlspecialchars($vig) ?>
         </span>
       </td>
 
       <!-- Enlace detalle -->
-      <td class="col-detalle">
+      <td class="col-detalle" data-label="Detalle">
         <a href="?p=detalle&amp;tipo=cargo&amp;id=<?= (int)$c['cargo_id'] ?>"
            class="btn btn--outline btn--sm"
            aria-label="Ver detalle del cargo <?= htmlspecialchars($c['titulo_original']) ?>">
@@ -354,6 +369,7 @@ $url_reset = '?p=directorio&tab=' . $filtros['tab'];
     <?php endforeach; ?>
     </tbody>
   </table>
+  <p class="live-filter-empty" role="status">No hay coincidencias en los registros cargados. Esto no implica que la información no exista.</p>
 </div><!-- /card tabla cargos -->
 
 <?php endif; // fin if cargos === 0 ?>
@@ -462,7 +478,7 @@ if ($detalle_id > 0 && ($_GET['detalle'] ?? '') === 'cargo'):
 </div>
 
 <?php else: ?>
-<div class="card" style="padding:0;overflow:hidden;">
+<div class="card directorio-results" data-view="<?= htmlspecialchars($vista_directorio, ENT_QUOTES, 'UTF-8') ?>" style="padding:0;overflow-x:auto;">
   <table class="tabla-dir" aria-label="Personas registradas">
     <thead>
       <tr>
@@ -483,7 +499,7 @@ if ($detalle_id > 0 && ($_GET['detalle'] ?? '') === 'cargo'):
     <tr>
 
       <!-- Identificador + badge DEMO- (INV-8) -->
-      <td>
+      <td data-label="Identificador">
         <span class="cargo-titulo"><?= htmlspecialchars($pers['identificador']) ?></span>
         <?php if ((bool)$pers['simulada']): ?>
         <span class="badge badge--demo"
@@ -492,10 +508,10 @@ if ($detalle_id > 0 && ($_GET['detalle'] ?? '') === 'cargo'):
       </td>
 
       <!-- Nombre -->
-      <td><?= htmlspecialchars($pers['nombre']) ?></td>
+      <td data-label="Nombre"><?= htmlspecialchars($pers['nombre']) ?></td>
 
       <!-- Cargo (LEFT JOIN: puede ser NULL — INV-3 / V5) -->
-      <td>
+      <td data-label="Cargo actual">
         <?php if (!$sin_cargo): ?>
           <span class="cargo-titulo"><?= htmlspecialchars($pers['cargo_titulo']) ?></span>
           <?php if ($pers['cargo_familia']): ?>
@@ -515,7 +531,7 @@ if ($detalle_id > 0 && ($_GET['detalle'] ?? '') === 'cargo'):
       </td>
 
       <!-- Evidencia INV-5 -->
-      <td>
+      <td data-label="Evidencia">
         <?php if ($pers['af_id']): ?>
         <span class="badge <?= badge_evidencia($ev) ?>"
               <?= $ev === 'Sugerido por PREVERIX' ? 'title="Inferencia del sistema — no verificado"' : '' ?>>
@@ -530,14 +546,14 @@ if ($detalle_id > 0 && ($_GET['detalle'] ?? '') === 'cargo'):
       </td>
 
       <!-- Vigencia -->
-      <td>
+      <td data-label="Vigencia">
         <span class="badge <?= badge_vigencia($vig) ?>">
           <?= htmlspecialchars($vig) ?>
         </span>
       </td>
 
       <!-- Detalle -->
-      <td class="col-detalle">
+      <td class="col-detalle" data-label="Detalle">
         <a href="?p=detalle&amp;tipo=persona&amp;id=<?= (int)$pers['id'] ?>"
            class="btn btn--outline btn--sm"
            aria-label="Ver detalle de <?= htmlspecialchars($pers['nombre']) ?>">
@@ -549,6 +565,7 @@ if ($detalle_id > 0 && ($_GET['detalle'] ?? '') === 'cargo'):
     <?php endforeach; ?>
     </tbody>
   </table>
+  <p class="live-filter-empty" role="status">No hay coincidencias en los registros cargados. Esto no implica que la información no exista.</p>
 </div>
 
 <?php endif; // fin if personas === 0 ?>
@@ -625,3 +642,67 @@ if ($det_id > 0 && ($_GET['detalle'] ?? '') === 'persona'):
 <?php endif; // fin detalle persona ?>
 
 <?php endif; // fin tab personas ?>
+
+<script>
+(function () {
+  'use strict';
+  var results = document.querySelectorAll('.directorio-results');
+  var buttons = document.querySelectorAll('[data-directory-view]');
+  var search = document.getElementById('q');
+  var count = document.getElementById('directory-visible-count');
+  var countLabel = document.getElementById('directory-count-label');
+  if (!results.length) return;
+
+  function setView(view) {
+    results.forEach(function (container) { container.dataset.view = view; });
+    buttons.forEach(function (button) {
+      button.setAttribute('aria-pressed', button.dataset.directoryView === view ? 'true' : 'false');
+    });
+    try { localStorage.setItem('preverix-directory-view', view); } catch (error) {}
+  }
+
+  buttons.forEach(function (button) {
+    button.addEventListener('click', function () { setView(button.dataset.directoryView); });
+  });
+  try {
+    var savedView = localStorage.getItem('preverix-directory-view');
+    if (savedView === 'table' || savedView === 'cards') setView(savedView);
+  } catch (error) {}
+
+  results.forEach(function (container) {
+    var table = container.querySelector('table');
+    if (!table) return;
+    var headings = Array.prototype.map.call(table.querySelectorAll('thead th'), function (heading, index) {
+      return heading.textContent.trim() || (index === table.querySelectorAll('thead th').length - 1 ? 'Detalle' : '');
+    });
+    table.querySelectorAll('tbody tr').forEach(function (row) {
+      row.querySelectorAll('td').forEach(function (cell, index) {
+        if (!cell.dataset.label && headings[index]) cell.dataset.label = headings[index];
+      });
+    });
+  });
+
+  if (!search || !count || !countLabel) return;
+  function filterLoadedRows() {
+    var needle = search.value.trim().toLocaleLowerCase();
+    var totalVisible = 0;
+    results.forEach(function (container) {
+      var rows = container.querySelectorAll('tbody tr');
+      var visible = 0;
+      rows.forEach(function (row) {
+        var matches = needle === '' || row.textContent.toLocaleLowerCase().indexOf(needle) !== -1;
+        row.hidden = !matches;
+        if (matches) visible += 1;
+      });
+      totalVisible += visible;
+      var empty = container.querySelector('.live-filter-empty');
+      if (empty) empty.classList.toggle('is-visible', rows.length > 0 && visible === 0);
+    });
+    count.textContent = String(totalVisible);
+    countLabel.textContent = needle === ''
+      ? 'registros con los filtros actuales'
+      : 'coincidencias en los registros cargados';
+  }
+  search.addEventListener('input', filterLoadedRows);
+})();
+</script>

@@ -25,15 +25,24 @@ Archivos leídos antes de generar el seed:
 
 ---
 
-## C. Decisión: no se aplicaron enmiendas al schema sin confirmación
+## C. Diagnóstico y esquema aplicado
 
-La sesión anterior propuso tres enmiendas de diseño (E1 `expediente.pais`, E2 `fuente.simulada`, E3 `cargo.simulado`) que no recibieron confirmación. Para no bloquear el seed, se adoptó la siguiente solución:
+Se conectó a `preverix` mediante la configuración local de la aplicación y se ejecutó
+`SHOW TABLES`: la base existía, pero estaba vacía (cero tablas); no había una tabla con
+nombre alternativo. `database/schema.sql` ya define `celda_matriz` y las nueve entidades.
+Por tanto, el error de Auditor se debía a que el esquema del Día 2 no se había cargado,
+no a una consulta con nombre incorrecto.
 
-- El `seed.sql` asume que `expediente.pais`, `fuente.simulada` y `cargo.simulado` **ya existen** en el schema.
-- Si el schema del Día 2 no incluye esos campos, el seed fallará en esas columnas. En ese caso aplicar primero `database/schema_dia3_patch.sql` (pendiente de generar tras confirmación).
-- Alternativa: comentar las columnas `pais`, `simulada` y `simulado` en el INSERT y gestionarlas solo en PHP.
+Se aplicaron, sin DROP/TRUNCATE ni sustitución de registros:
 
-**Estado:** pendiente de confirmación del usuario para generar el patch.
+1. `database/schema.sql` (CREATE DATABASE/TABLE IF NOT EXISTS).
+2. `database/schema_dia3_patch.sql` (campos `expediente.pais`, `fuente.simulada` y
+   `cargo.simulado`, con ADD COLUMN IF NOT EXISTS).
+3. `database/seed.sql` solo después de comprobar que las tablas estaban vacías.
+
+El parche ya existía en el repositorio y era idempotente. Se eliminaron los BOM UTF-8
+iniciales de `schema_dia3_patch.sql` y `seed.sql`, que impedían ejecutarlos mediante PDO
+sin preprocesamiento; el contenido SQL no cambió por esa normalización.
 
 ---
 
@@ -65,6 +74,11 @@ Verificadas por el usuario el 2026-12-07. No se inventó ningún dato.
 | 8 | `celda_matriz` | 9 | Prioridades exactas del D0 §F |
 | 9 | `accion` | 6 | 6 pasos R01: registro, categoría, interlocutor, presentación, evaluación, RFQ |
 
+El seed contiene 25 afirmaciones. En la base de demostración se añadieron las versiones
+26 y 27 mediante el flujo transaccional P4 para corregir dos vigencias incompatibles con
+fuentes sin fecha del dato. El total local resultante es 27 y no se reemplazaron los valores
+anteriores.
+
 ---
 
 ## F. Cobertura de invariantes en el seed
@@ -74,9 +88,9 @@ Verificadas por el usuario el 2026-12-07. No se inventó ningún dato.
 | INV-1 | Todas las afirmaciones tienen `fuente_id` NOT NULL | Afirmaciones 1-25 |
 | INV-2 | 2 cargos con `idioma='inglés'` y `traduccion` en español; `titulo_original` en todos | Cargos 1, 2 |
 | INV-3 | Cargos 1 y 9 sin vínculo asociado; vínculos 7-8 con `cargo_id=NULL` | Cargos 1,9; vínculos 7,8 |
-| INV-4 | Fuentes 1-3,5: `fecha_dato=NULL` → `vigencia='Pendiente'` en afirmaciones asociadas | Fuentes 1,2,3,5 |
-| INV-5 | Los 7 estados de evidencia presentes; `Confirmado por el cliente` solo con fuente `tipo='oficial del cliente'` | Afirmaciones 1-3, 24 |
-| INV-6 | Par afirmaciones 23 (histórica, v1) y 24 (vigente, v2); `anterior_id=23` | Afirmaciones 23, 24 |
+| INV-4 | Si la fuente no tiene fecha del dato, la nueva versión queda `Pendiente`; corregido también en los valores del seed | Afirmaciones 1-3, 18, 24 y sucesoras |
+| INV-5 | Los 7 estados de evidencia presentes; `Confirmado por el cliente` solo con fuente oficial | Afirmaciones 1-3 y 27 |
+| INV-6 | Cadena conservada: v1 #23 → v2 #24 → v3 #27; #23 y #24 históricas | Afirmaciones 23, 24, 27 |
 | INV-7 | Arquitectónico (PHP/Python); no aplica a BD | — |
 | INV-8 | 8 personas con prefijo DEMO-; 3 fuentes con prefijo DEMO-; 1 cargo simulado; sin campos correo/teléfono | Personas 1-8 |
 
@@ -98,6 +112,9 @@ Todas las afirmaciones cuyo `sujeto_tipo='persona'` usan exclusivamente fuentes 
 | 21 | DEMO-P08 | 4 (DEMO-F01) | otra (simulada) |
 | 22 | DEMO-P08 | 5 (DEMO-F02) | otra (simulada) |
 
+La afirmación #18 tenía vigencia `Vigente` a pesar de que la fuente #5 carece de fecha
+del dato. P4 creó la versión #26 (`Pendiente`) y conservó #18 como histórica.
+
 ---
 
 ## H. Consultas de verificación incluidas en el seed
@@ -106,30 +123,30 @@ Todas en la Sección 10 de `database/seed.sql`. No modifican datos.
 
 | Consulta | Resultado esperado |
 |---|---|
-| COUNT por las 9 tablas | 1,6,1,10,8,8,25,9,6 |
+| COUNT por las 9 tablas del seed | 1,6,1,10,8,8,25,9,6 |
 | INV-1: afirmaciones sin fuente_id | 0 |
 | INV-2: cargos sin titulo_original | 0 |
 | INV-2: cargos en inglés con traducción | ≥ 2 |
 | INV-3: cargos sin vínculo | ≥ 2 |
-| INV-4: vigencia incorrecta para fuentes sin fecha_dato | 0 |
+| INV-4: vigencia incorrecta para fuentes sin fecha_dato | 0 tras las correcciones |
 | INV-5: Confirmado con fuente no oficial | 0 |
 | INV-5: distribución de 7 estados | Todos presentes |
 | INV-6: versión 2 sin anterior_id | 0 |
-| INV-6: par histórico/vigente | Muestra IDs 23 y 24 |
+| INV-6: par/cadena histórico-vigente | IDs 23 → 24 → 27 |
 | INV-8: simuladas sin DEMO- | 0 |
 | Prioridades matriz D0 §F | Tabla completa 3×3 |
 | R-10: expedientes duplicados por org | Resultado vacío |
 
 ---
 
-## I. Pendientes tras el Día 3
+## I. Pendientes posteriores al Día 3
 
 | # | Pendiente | Bloquea |
 |---|---|---|
-| P1 | Confirmar enmiendas E1/E2/E3 y generar `schema_dia3_patch.sql` si se aprueban | Ejecución del seed si el schema actual no tiene `pais`, `simulada`, `simulado` |
-| P2 | Implementar triggers INV-4, INV-5, INV-6, INV-8 en MySQL (propuestos en la sesión anterior) | T-01 completo |
-| P3 | Implementar vistas PHP en `app/views/` (T-03 a T-10) | T-16 |
-| P4 | Implementar MCP Python de solo lectura (T-11) | T-12, T-14 |
+| P1 | Edición de vínculos desde la pestaña correspondiente de Evidencias | No bloquea V1-V5 |
+| P2 | Integración n8n/MCP en Auditor y Estratega | Automatización posterior |
+| P3 | Exportación PDF (T-15) | No bloquea V1-V5 |
+| P4 | Ejecutar V1-V5 manualmente y grabar la demostración | Pendiente de la sesión de demostración |
 
 ---
 
@@ -138,4 +155,27 @@ Todas en la Sección 10 de `database/seed.sql`. No modifican datos.
 | Archivo | Acción | Notas |
 |---|---|---|
 | `database/seed.sql` | Creado / reemplazado | Seed completo; no destructivo |
-| `docs/bitacora-dia3.md` | Creado | Este archivo |
+| `database/schema_dia3_patch.sql` | Aplicado | Añade columnas Día 3 sin borrar datos |
+| `app/views/pruebas-dia3.php` | Añadido | Guía auxiliar dinámica desde consultas PDO |
+| `docs/guia-pruebas-dia3.md` | Añadido | Pasos V1-V5 y SQL de rechazo |
+| `docs/bitacora-dia3.md` | Actualizado | Diagnóstico, correcciones y límites |
+
+---
+
+## K. Correcciones de ejecución y límites comprobados
+
+- P1: `obtener_organizacion()` consultaba `organizacion.pais`, columna inexistente. Se
+  retiró de la consulta; el país de la ficha se lee de `expediente.pais`. El inicio de
+  sesión ahora ocurre antes de validar el CSRF.
+- Las vistas Auditor, Estratega, Evidencias y Extractor reutilizan el PDO ya creado por el
+  router, en vez de abrir una segunda conexión con otra configuración.
+- V1 permite enviar el formulario con la fuente vacía para que el servidor rechace y
+  explique la regla; la restricción `NOT NULL` sigue vigente en MySQL.
+- Las afirmaciones #18 y #24 tenían `Vigente` con fuente sin fecha del dato. Se creó #26
+  para #18 y #27 para #24 con `Pendiente`, marcando la anterior como histórica dentro de
+  cada transacción P4. Las cadenas previas se conservaron.
+- En el seed se corrigieron esas dos vigencias para que una carga nueva cumpla INV-4.
+- La vista Evidencias aún no registra vínculos; Extractor IA necesita `GEMINI_API_KEY`;
+  n8n/MCP, automatización de Estratega y PDF siguen pendientes. No se simulan respuestas.
+- Entorno comprobado: PHP 8.0.30 y MariaDB 10.4.32 en XAMPP. La URL local devolvió HTTP 200
+  para las pantallas revisadas después de sincronizar los archivos de la aplicación.

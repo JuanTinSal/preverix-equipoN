@@ -33,23 +33,23 @@ def get_connection():
     )
 
 
-def query(tabla: str, where: str = "", params: list = None, limit: int = 100) -> list:
+def query(tabla: str, limit: int = 100) -> list:
     """
-    Ejecuta un SELECT parametrizado sobre una tabla permitida.
-    No acepta JOINs arbitrarios ni subconsultas (INV-7).
+    Ejecuta un SELECT sobre una tabla permitida, sin aceptar SQL del solicitante.
     """
     if tabla not in TABLAS_PERMITIDAS:
         raise ValueError(f"Tabla no permitida: {tabla}")
+    limite = int(limit)
+    if not 1 <= limite <= 500:
+        raise ValueError("El límite debe estar entre 1 y 500.")
 
     sql = f"SELECT * FROM `{tabla}`"
-    if where:
-        sql += f" WHERE {where}"
-    sql += f" LIMIT {min(limit, 500)}"
+    sql += " LIMIT %s"
 
     conn = get_connection()
     try:
         cur = conn.cursor(dictionary=True)
-        cur.execute(sql, params or [])
+        cur.execute(sql, (limite,))
         return cur.fetchall()
     finally:
         conn.close()
@@ -62,10 +62,10 @@ def handle_request(req: dict) -> dict:
     """
     try:
         tabla  = req.get("tabla", "")
-        where  = req.get("where", "")
-        params = req.get("params", [])
+        if "where" in req or "params" in req:
+            raise ValueError("No se aceptan filtros SQL; consulta la tabla permitida completa.")
         limit  = int(req.get("limit", 100))
-        rows   = query(tabla, where, params, limit)
+        rows   = query(tabla, limit)
         return {"ok": True, "rows": rows, "count": len(rows)}
     except ValueError as e:
         return {"ok": False, "error": str(e)}

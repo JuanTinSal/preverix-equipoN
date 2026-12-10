@@ -38,6 +38,9 @@ try {
 } catch (PDOException $e) {
     error_log('[PREVERIX] DB error: ' . $e->getMessage());
     http_response_code(500);
+    if (defined('PREVERIX_API_JSON')) {
+        throw new RuntimeException('Error de conexión a la base de datos.');
+    }
     // Mensaje genérico al navegador; detalle solo en el log
     die('<p style="font-family:sans-serif;color:#c0392b;padding:2rem">
          Error de conexión a la base de datos. Revisa tu config.php.</p>');
