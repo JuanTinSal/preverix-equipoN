@@ -7,6 +7,7 @@
  */
 
 $config_path = __DIR__ . '/../config/config.php';
+$app_env = strtolower(trim((string)(getenv('APP_ENV') ?: 'local')));
 
 if (file_exists($config_path)) {
     $cfg = require $config_path;
@@ -25,6 +26,13 @@ if (file_exists($config_path)) {
 }
 
 try {
+    if (in_array($app_env, ['prod', 'production'], true)
+        && (strcasecmp(trim((string)$user), 'root') === 0 || $pass === '')) {
+        throw new RuntimeException(
+            'Production requires a non-root MySQL account with a non-empty password.'
+        );
+    }
+
     $pdo = new PDO(
         "mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4",
         $user,
@@ -35,7 +43,7 @@ try {
             PDO::ATTR_EMULATE_PREPARES   => false,  // sentencias preparadas reales
         ]
     );
-} catch (PDOException $e) {
+} catch (Throwable $e) {
     error_log('[PREVERIX] DB error: ' . $e->getMessage());
     http_response_code(500);
     if (defined('PREVERIX_API_JSON')) {

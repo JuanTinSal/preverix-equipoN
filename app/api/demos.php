@@ -6,6 +6,11 @@ if (session_status() === PHP_SESSION_NONE) session_start();
 require_once __DIR__ . '/../src/conexion.php';
 function demo_reply(int $code, array $data): never { http_response_code($code); echo json_encode($data, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES); exit; }
 function demo_json(?string $value): mixed { return $value === null ? null : json_decode($value, true); }
+function demo_next_version(string $version): string {
+  if (!preg_match('/^(\d+)\.(\d+)$/', $version, $m)) return '1.1';
+  $major=(int)$m[1]; $minor=(int)$m[2]+1;
+  return $major.'.'.$minor;
+}
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
  try {
   if (isset($_GET['export'])) {
@@ -15,7 +20,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
     demo_reply(200,['schema'=>'preverix.demo.v1','ejemplo'=>$row]);
   }
   if (isset($_GET['historial'])) {
-    $q=$pdo->prepare('SELECT codigo_ejecucion,fecha_hora,estado,datos_entrada,resultado_esperado,resultado_observado,herramientas,reglas_aplicadas,errores,veredicto FROM demo_ejecucion WHERE ejemplo_id=? ORDER BY id DESC'); $q->execute([(int)$_GET['historial']]); demo_reply(200,['historial'=>$q->fetchAll()]);
+    $q=$pdo->prepare('SELECT codigo_ejecucion,fecha_hora,estado,datos_entrada,resultado_esperado,resultado_observado,herramientas,reglas_aplicadas,errores,veredicto FROM demo_ejecucion WHERE ejemplo_id=? ORDER BY id DESC'); $q->execute([(int)$_GET['historial']]); $runs=$q->fetchAll();
+    $q=$pdo->prepare('SELECT version,definicion,guardada_en FROM demo_version_historial WHERE ejemplo_id=? ORDER BY id DESC'); $q->execute([(int)$_GET['historial']]); $versions=$q->fetchAll(); foreach($versions as &$v) $v['definicion']=demo_json($v['definicion']); unset($v);
+    demo_reply(200,['historial'=>$runs,'versiones'=>$versions]);
   }
   $where=!empty($_GET['incluir_archivados'])?[]:['archivado=0']; $args=[];
   foreach (['dia','categoria','modulo','estado'] as $field) if (isset($_GET[$field]) && $_GET[$field] !== '') { $where[]="$field=?"; $args[]=$_GET[$field]; }
@@ -61,8 +68,13 @@ try {
    $editId=(int)($e['id']??0);
    $existing=$pdo->prepare('SELECT id,codigo FROM demo_ejemplo WHERE huella=? AND archivado=0 AND id<>? LIMIT 1'); $existing->execute([$fingerprint,$editId]); $same=$existing->fetch(); if($same) demo_reply(200,['ok'=>true,'duplicado'=>true,'id'=>(int)$same['id'],'codigo'=>$same['codigo'],'mensaje'=>'La definición ya existía; se conservó sin duplicarla.']);
    if(isset($e['dia']) && $e['dia']!==null && ((int)$e['dia']<1||(int)$e['dia']>5)) demo_reply(422,['error'=>'Día fuera del rango disponible (1–5).']);
-   if($editId>0){$q=$pdo->prepare("UPDATE demo_ejemplo SET codigo=?,nombre=?,descripcion=?,categoria=?,dia=?,modulo=?,objetivo=?,texto_original=?,fuente_codigo=?,datos_entrada=?,pregunta=?,resultado_esperado=?,herramientas=?,version=CAST(version AS DECIMAL(6,2))+0.1,huella=? WHERE id=? AND archivado=0");$q->execute([$code,$name,$clean['descripcion'],$clean['categoria']?:'Ejercicio',isset($e['dia'])?(int)$e['dia']:null,$clean['modulo'],$clean['objetivo'],$clean['texto_original'],$clean['fuente_codigo'],$input===null?null:json_encode($input,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),$clean['pregunta'],$clean['resultado_esperado'],json_encode($tools,JSON_UNESCAPED_UNICODE),$fingerprint,$editId]);demo_reply(200,['ok'=>true,'id'=>$editId,'codigo'=>$code,'mensaje'=>'Definición actualizada; las ejecuciones históricas se conservaron.']);}
    $check=$pdo->prepare('SELECT id,codigo FROM demo_ejemplo WHERE codigo=? AND id<>?'); $check->execute([$code,$editId]); if($same=$check->fetch()) demo_reply(200,['ok'=>true,'duplicado'=>true,'id'=>(int)$same['id'],'codigo'=>$same['codigo'],'mensaje'=>'El código DEMO ya existe; abre esa definición para editarla o asígnale otro código.']);
+   if($editId>0){
+    $pdo->beginTransaction();
+    $q=$pdo->prepare('SELECT codigo,nombre,descripcion,categoria,dia,modulo,objetivo,texto_original,fuente_codigo,datos_entrada,pregunta,resultado_esperado,herramientas,version,huella FROM demo_ejemplo WHERE id=? AND archivado=0 FOR UPDATE');$q->execute([$editId]);$previous=$q->fetch();if(!$previous){$pdo->rollBack();demo_reply(404,['error'=>'Ejemplo no encontrado para editar.']);}
+    $q=$pdo->prepare('INSERT INTO demo_version_historial(ejemplo_id,version,definicion,huella) VALUES(?,?,?,?)');$q->execute([$editId,$previous['version'],json_encode($previous,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),$previous['huella']]);
+    $nextVersion=demo_next_version((string)$previous['version']);
+    $q=$pdo->prepare("UPDATE demo_ejemplo SET codigo=?,nombre=?,descripcion=?,categoria=?,dia=?,modulo=?,objetivo=?,texto_original=?,fuente_codigo=?,datos_entrada=?,pregunta=?,resultado_esperado=?,herramientas=?,version=?,huella=? WHERE id=?");$q->execute([$code,$name,$clean['descripcion'],$clean['categoria']?:'Ejercicio',isset($e['dia'])?(int)$e['dia']:null,$clean['modulo'],$clean['objetivo'],$clean['texto_original'],$clean['fuente_codigo'],$input===null?null:json_encode($input,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),$clean['pregunta'],$clean['resultado_esperado'],json_encode($tools,JSON_UNESCAPED_UNICODE),$nextVersion,$fingerprint,$editId]);$pdo->commit();demo_reply(200,['ok'=>true,'id'=>$editId,'codigo'=>$code,'version'=>$nextVersion,'mensaje'=>'Definición actualizada; la versión previa y las ejecuciones se conservaron.']);}
    $q=$pdo->prepare("INSERT INTO demo_ejemplo(codigo,nombre,descripcion,categoria,dia,modulo,objetivo,texto_original,fuente_codigo,datos_entrada,pregunta,resultado_esperado,herramientas,version,simulado,huella) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?, '1.0',1,?)");
    $q->execute([$code,$name,$clean['descripcion'],$clean['categoria']?:'Ejercicio',isset($e['dia'])?(int)$e['dia']:null,$clean['modulo'],$clean['objetivo'],$clean['texto_original'],$clean['fuente_codigo'],$input===null?null:json_encode($input,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),$clean['pregunta'],$clean['resultado_esperado'],json_encode($tools,JSON_UNESCAPED_UNICODE),$fingerprint]); demo_reply(201,['ok'=>true,'id'=>(int)$pdo->lastInsertId(),'codigo'=>$code]);
   case 'ejecutar':

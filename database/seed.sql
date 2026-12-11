@@ -645,6 +645,18 @@ CREATE TABLE IF NOT EXISTS demo_ejecucion (
     ON UPDATE RESTRICT ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS demo_version_historial (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  ejemplo_id BIGINT UNSIGNED NOT NULL,
+  version VARCHAR(30) NOT NULL,
+  definicion JSON NOT NULL,
+  huella CHAR(64) NULL,
+  guardada_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX ix_demo_version (ejemplo_id,id),
+  CONSTRAINT fk_demo_version_ejemplo FOREIGN KEY (ejemplo_id) REFERENCES demo_ejemplo(id)
+    ON UPDATE RESTRICT ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Ejemplos base idempotentes. Textos Día 4 se copian literalmente del fixture.
 INSERT INTO demo_ejemplo
 (codigo,nombre,descripcion,categoria,dia,modulo,objetivo,texto_original,fuente_codigo,datos_entrada,pregunta,resultado_esperado,herramientas,simulado,huella)

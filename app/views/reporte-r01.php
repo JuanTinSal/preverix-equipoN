@@ -12,6 +12,19 @@ $expediente_stmt = $pdo->prepare(
 $expediente_stmt->execute([1]);
 $expediente_r01 = $expediente_stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 $auditoria_r01 = $expediente_r01 ? preverix_auditar_vacios($pdo) : null;
+$acciones_registradas_r01 = [];
+if ($expediente_r01) {
+    $acciones_stmt = $pdo->prepare(
+        'SELECT a.id, a.paso, a.canal, a.estado, a.fecha, a.pertinencia, a.confianza,
+                c.titulo_original, f.codigo AS fuente_codigo
+         FROM accion a
+         LEFT JOIN cargo c ON c.id = a.cargo_id
+         LEFT JOIN fuente f ON f.id = a.fuente_id
+         WHERE a.expediente_id = ? ORDER BY a.id'
+    );
+    $acciones_stmt->execute([(int)$expediente_r01['id']]);
+    $acciones_registradas_r01 = $acciones_stmt->fetchAll(PDO::FETCH_ASSOC);
+}
 
 /*
  * This installation has no persisted acceptance marker or accepted-plan table.
@@ -97,7 +110,17 @@ if (is_array($auditoria_r01)) {
       </section>
 
       <section class="r01-section">
-        <div class="r01-section__title"><span>03</span><h2>Plan R01 aceptado</h2></div>
+        <div class="r01-section__title"><span>03</span><h2>Acciones R01 registradas</h2><small>Propuestas persistidas; no implica aceptación</small></div>
+        <?php if ($acciones_registradas_r01 === []): ?>
+          <p class="r01-copy">No hay acciones R01 registradas en MySQL.</p>
+        <?php else: ?>
+          <ol class="r01-plan"><?php foreach ($acciones_registradas_r01 as $accion): ?><li>
+            <strong><?= $reporte_escape(sprintf('ACCION-%04d', (int)$accion['id']) . ' · ' . $accion['paso']) ?></strong>
+            <span>Cargo/canal: <?= $reporte_escape($accion['titulo_original'] ?: ($accion['canal'] ?: 'Pendiente de verificar')) ?> · Estado: <?= $reporte_escape($accion['estado']) ?></span>
+            <small>Pertinencia: <?= $reporte_escape($accion['pertinencia'] ?: 'No especificada') ?> · Confianza: <?= $reporte_escape($accion['confianza'] ?: 'No especificada') ?> · Fuente: <?= $reporte_escape($accion['fuente_codigo'] ?: 'No asociada') ?> · Fecha: <?= $reporte_escape($accion['fecha'] ?: 'No registrada') ?></small>
+          </li><?php endforeach; ?></ol>
+        <?php endif; ?>
+        <div class="r01-section__title"><span>04</span><h2>Aceptación humana</h2></div>
         <?php if ($plan_aceptado_r01 === null): ?>
           <p class="r01-empty">No hay un plan aceptado registrado. Primero debe generarse, validarse y aceptarse en el Estratega R01.</p>
         <?php else: ?>
@@ -107,7 +130,7 @@ if (is_array($auditoria_r01)) {
     </div>
 
     <section class="r01-section r01-citations">
-      <div class="r01-section__title"><span>04</span><h2>Citas de afirmaciones utilizadas</h2><small>Texto literal recuperado de MySQL</small></div>
+      <div class="r01-section__title"><span>05</span><h2>Citas de afirmaciones utilizadas</h2><small>Texto literal recuperado de MySQL</small></div>
       <?php $citas_reporte = []; if ($plan_aceptado_r01 !== null && is_array($auditoria_r01)) { foreach ($auditoria_r01['celdas'] as $celda) { foreach ($celda['afirmaciones'] as $afirmacion) { $citas_reporte[$afirmacion['id']] = $afirmacion; } } } ?>
       <?php if ($citas_reporte === []): ?><p class="r01-copy">No hay afirmaciones actuales citadas por un plan aceptado.</p><?php else: ?><div class="r01-citation-grid">
         <?php foreach ($citas_reporte as $afirmacion): ?><blockquote><p>“<?= $reporte_escape($afirmacion['texto_literal']) ?>”</p><footer><?= $reporte_escape($afirmacion['codigo'] ?? ('AFIRMACION-' . $afirmacion['id'])) ?> · <?= $reporte_escape($afirmacion['fuente_codigo'] ?? ('FUENTE-' . $afirmacion['fuente_id'])) ?> · <?= $reporte_escape($afirmacion['evidencia']) ?><?= !empty($afirmacion['simulada']) ? ' · SIMULADO' : '' ?></footer></blockquote><?php endforeach; ?>

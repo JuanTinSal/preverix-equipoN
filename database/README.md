@@ -26,8 +26,9 @@ O importar ambos archivos desde phpMyAdmin en ese orden.
 
 ### Día 5 — informes de auditoría
 
-Con MySQL activo, aplica la migración una vez sobre la base existente. Es
-idempotente y no modifica ni elimina filas previas:
+En una instalación limpia, schema.sql crea también informe_auditoria. En
+ bases existentes, aplica la migración aditiva e idempotente; solo crea la tabla
+si falta y no modifica ni elimina filas previas:
 
 ```bash
 mysql -u root preverix < database/migrations/20261209_dia5_informes_auditoria.sql
@@ -73,6 +74,6 @@ sin reescribir filas previas. Ver [bitácora Día 4](../docs/bitacora-dia4.md).
 
 ## Biblioteca DEMO (Prompt 26)
 
-Migración aditiva para bases existentes: `migrations/20261209_biblioteca_demo.sql`, después de las migraciones históricas de Día 3/4/5. Crea `demo_ejemplo` (definiciones) y `demo_ejecucion` (historial con FK restrictiva). Las definiciones base V1–V5, DEMO-F-A/B/C, E1–E5 y A1–A5 son insertadas de forma idempotente. En una instalación limpia, ambos objetos y semillas también están al final de `schema.sql` y `seed.sql`.
+Migración aditiva para bases existentes: `migrations/20261209_biblioteca_demo.sql`, después de las migraciones históricas de Día 3/4/5. Crea `demo_ejemplo` (definiciones), `demo_ejecucion` (historial con FK restrictiva) y `demo_version_historial` (snapshot JSON de cada definición anterior al editarla). Las definiciones base V1–V5, DEMO-F-A/B/C, E1–E5 y A1–A5 son insertadas de forma idempotente. En una instalación limpia, los tres objetos y semillas también están al final de `schema.sql` y `seed.sql`.
 
 La importación y exportación usan JSON `preverix.demo.v1`, permiten contenido solo como datos y no interpretan PHP/SQL/instrucciones. Para respaldar/restaurar la biblioteca completa, respalda/restaura ambas tablas en el mismo `mysqldump` para mantener las claves foráneas; la guía está en `README.md`.

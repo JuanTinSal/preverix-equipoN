@@ -87,9 +87,12 @@ $pagina = $_GET['p'] ?? 'dashboard';
 if (!is_string($pagina) || !array_key_exists($pagina, $rutas)) {
     $pagina = 'dashboard';
 }
-if (in_array($pagina, ['ficha', 'estratega', 'biblioteca-demo', 'ejercicios-guardados', 'historial-ejecuciones', 'crear-ejemplo'], true)
+if (in_array($pagina, ['ficha', 'estratega', 'afirmacion', 'biblioteca-demo', 'ejercicios-guardados', 'historial-ejecuciones', 'crear-ejemplo'], true)
     && session_status() === PHP_SESSION_NONE) {
     session_start();
+}
+if ($pagina === 'afirmacion' && empty($_SESSION['afirmacion_csrf'])) {
+    $_SESSION['afirmacion_csrf'] = bin2hex(random_bytes(32));
 }
 if (in_array($pagina, ['biblioteca-demo', 'ejercicios-guardados', 'historial-ejecuciones', 'crear-ejemplo'], true) && empty($_SESSION['demo_csrf'])) {
     $_SESSION['demo_csrf'] = bin2hex(random_bytes(32));

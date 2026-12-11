@@ -140,7 +140,7 @@ function preverix_estratega_declaraciones_herramientas(): array
         ],
         [
             'name' => 'ver_expediente',
-            'description' => 'Consulta el expediente R01 y las seis acciones registradas.',
+            'description' => 'Consulta el expediente R01 y todas sus acciones registradas, sin inferir categorías cuando su cantidad no coincide con las seis categorías base.',
             'parameters' => $sin_argumentos,
         ],
     ];
@@ -455,22 +455,21 @@ function preverix_estratega_ver_expediente(PDO $pdo): array
         'Evaluación',
         'Solicitud de cotización',
     ];
-    if (count($filas) !== count($categorias)) {
-        throw new RuntimeException(
-            'El expediente R01 debe tener seis acciones registradas; no se asignaron categorías.'
-        );
-    }
-
+    $categorias_confiables = count($filas) === count($categorias);
     $acciones = [];
     foreach ($filas as $indice => $fila) {
         $acciones[] = [
             'id' => (int)$fila['id'],
             'codigo' => sprintf('ACCION-%04d', (int)$fila['id']),
-            'categoria' => $categorias[$indice],
+            'categoria' => $categorias_confiables ? $categorias[$indice] : 'No clasificada',
             'paso' => $fila['paso'],
             'estado' => $fila['estado'],
         ];
     }
+    $advertencias = $categorias_confiables ? [] : [
+        'Se esperaban seis filas R01 para asignar categorías por orden; '
+            . count($filas) . ' filas encontradas. Se conservaron sin inferir categorías.',
+    ];
 
     return [
         'codigo_expediente' => sprintf('EXP-%04d', (int)$expediente['id']),
@@ -479,6 +478,7 @@ function preverix_estratega_ver_expediente(PDO $pdo): array
         'ruta' => $expediente['ruta'],
         'objetivo' => $expediente['objetivo'],
         'acciones' => $acciones,
+        'advertencias' => $advertencias,
     ];
 }
 

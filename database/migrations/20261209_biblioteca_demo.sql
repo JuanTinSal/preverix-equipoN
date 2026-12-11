@@ -50,6 +50,19 @@ CREATE TABLE IF NOT EXISTS demo_ejecucion (
     ON UPDATE RESTRICT ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Snapshot immutable of the prior definition each time a DEMO is edited.
+CREATE TABLE IF NOT EXISTS demo_version_historial (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  ejemplo_id BIGINT UNSIGNED NOT NULL,
+  version VARCHAR(30) NOT NULL,
+  definicion JSON NOT NULL,
+  huella CHAR(64) NULL,
+  guardada_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX ix_demo_version (ejemplo_id, id),
+  CONSTRAINT fk_demo_version_ejemplo FOREIGN KEY (ejemplo_id) REFERENCES demo_ejemplo(id)
+    ON UPDATE RESTRICT ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Registro técnico para el escenario controlado A2; conserva el historial
 -- después de restaurar únicamente las tres filas DEMO creadas por el escenario.
 CREATE TABLE IF NOT EXISTS demo_a2_escenario (

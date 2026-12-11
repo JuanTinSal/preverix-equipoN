@@ -41,6 +41,13 @@ if ($modo === 'corregir' && !$correccion) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_afirmacion'])) {
     try {
+        $csrf_sesion = $_SESSION['afirmacion_csrf'] ?? '';
+        $csrf_formulario = $_POST['csrf_token'] ?? '';
+        if (!is_string($csrf_sesion) || $csrf_sesion === ''
+            || !is_string($csrf_formulario)
+            || !hash_equals($csrf_sesion, $csrf_formulario)) {
+            throw new InvalidArgumentException('La sesión del formulario expiró. Recarga la página e inténtalo de nuevo.');
+        }
         $resultado = guardar_afirmacion_p4($pdo, $_POST);
         $tipo_mensaje = 'ok';
         $mensaje = $resultado['corregida']
@@ -152,6 +159,7 @@ if (preg_match('/^(organizacion|cargo|persona):([1-9][0-9]*)$/D', $form['sujeto'
 <?php if ($modo !== 'corregir' || $correccion): ?>
 <div class="card card--accent">
   <form method="POST" action="?p=afirmacion" class="form-grid">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['afirmacion_csrf'], ENT_QUOTES, 'UTF-8') ?>">
     <input type="hidden" name="modo" value="<?= htmlspecialchars($modo) ?>">
     <?php if ($modo === 'corregir'): ?>
     <input type="hidden" name="af_id" value="<?= (int)$correccion['id'] ?>">
