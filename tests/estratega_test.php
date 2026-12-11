@@ -25,6 +25,24 @@ estratega_assert(
     'La lista de funciones de solo lectura no coincide.'
 );
 
+$expediente_fixture = new PDO('sqlite::memory:');
+$expediente_fixture->exec('CREATE TABLE organizacion (id INTEGER PRIMARY KEY, razon_social TEXT)');
+$expediente_fixture->exec('CREATE TABLE expediente (id INTEGER PRIMARY KEY, organizacion_id INTEGER, oferta TEXT, ruta TEXT, objetivo TEXT)');
+$expediente_fixture->exec('CREATE TABLE accion (id INTEGER PRIMARY KEY, expediente_id INTEGER, paso TEXT, estado TEXT)');
+$expediente_fixture->exec("INSERT INTO organizacion VALUES (1, 'Cliente de prueba')");
+$expediente_fixture->exec("INSERT INTO expediente VALUES (1, 1, 'FRP', 'R01', 'Preparar RFQ')");
+for ($id = 1; $id <= 7; $id++) {
+    $expediente_fixture->exec("INSERT INTO accion VALUES ({$id}, 1, 'Paso {$id}', 'pendiente')");
+}
+$expediente_irregular = preverix_estratega_ver_expediente($expediente_fixture);
+estratega_assert(
+    count($expediente_irregular['acciones']) === 7
+        && $expediente_irregular['acciones'][6]['id'] === 7
+        && $expediente_irregular['acciones'][6]['categoria'] === 'No clasificada'
+        && count($expediente_irregular['advertencias']) === 1,
+    'El estratega debe conservar acciones fuera del conjunto estándar sin inferir su categoría.'
+);
+
 $argumentos = preverix_estratega_validar_argumentos(
     'buscar_cargos',
     ['familia' => 'contratos', 'nivel' => 'jefatura', 'solo_sin_titular' => true]
